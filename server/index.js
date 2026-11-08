@@ -1382,6 +1382,13 @@ app.delete('/api/admin/reviews/:id', requireAuth, async (req, res) => {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+// HEALTH CHECK (used by keep-alive self-ping)
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/health', (_, res) => {
+  res.json({ status: 'ok', uptime: process.uptime(), timestamp: new Date().toISOString() });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // ERROR HANDLER
 // ─────────────────────────────────────────────────────────────────────────────
 app.use((err, _, res, __) => {
@@ -1400,4 +1407,19 @@ app.listen(PORT, () => {
   console.log(`  🔑  Password : ${ADMIN_PASSWORD}`);
   console.log(`  📦  Storage  : ${USE_SUPABASE ? '☁️  Supabase' : '💾  Local disk (dev mode)'}`);
   console.log('');
+
+  // ── Keep-Alive Self-Ping (prevents Render free tier from sleeping) ──
+  const RENDER_URL = process.env.RENDER_EXTERNAL_URL || 'https://website-x8xr.onrender.com';
+  if (process.env.RENDER || (RENDER_URL && RENDER_URL.includes('onrender.com'))) {
+    const PING_INTERVAL = 14 * 60 * 1000; // 14 minutes
+    setInterval(async () => {
+      try {
+        const res = await fetch(`${RENDER_URL}/api/health`);
+        console.log(`  💓  Keep-alive ping: ${res.status} @ ${new Date().toISOString()}`);
+      } catch (err) {
+        console.warn(`  ⚠️  Keep-alive ping failed: ${err.message}`);
+      }
+    }, PING_INTERVAL);
+    console.log(`  💓  Keep-alive enabled — pinging every 14 min`);
+  }
 });
