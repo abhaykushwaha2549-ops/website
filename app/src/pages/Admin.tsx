@@ -368,7 +368,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
   const [selectedScreenshotUrl, setSelectedScreenshotUrl] = useState<string | null>(null);
 
   // Plans/QRs states
-  const [plans, setPlans] = useState<{ 99: string | null; 399: string | null; 599: string | null }>({ 99: null, 399: null, 599: null });
+  const [plans, setPlans] = useState<Record<number, string | null>>({ 30: null });
   const [loadingPlans, setLoadingPlans] = useState(false);
   const [uploadingQrPlan, setUploadingQrPlan] = useState<number | null>(null);
   const [uploadingQrProgress, setUploadingQrProgress] = useState(0);
@@ -1548,43 +1548,41 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
         {activeTab === 'qrs' && (
           <Card className="bg-white/[0.02] border-white/5">
             <CardHeader>
-              <CardTitle className="text-white text-base">Plan QR Codes</CardTitle>
+              <CardTitle className="text-white text-base">Subscription QR Scanner</CardTitle>
               <CardDescription className="text-neutral-500 text-sm">
-                Upload payment QR code images for each plan. Users will see these QR codes when they checkout.
+                Upload the payment QR scanner image for the ₹30 All Apps Lifetime plan. Users will see this QR code when they checkout.
               </CardDescription>
             </CardHeader>
             <CardContent>
               {loadingPlans ? (
-                <div className="space-y-4">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-28 rounded-xl bg-white/[0.03] animate-pulse" />
-                  ))}
+                <div className="max-w-md mx-auto">
+                  <div className="h-64 rounded-xl bg-white/[0.03] animate-pulse" />
                 </div>
               ) : (
-                <div className="grid md:grid-cols-3 gap-6">
-                  {([99, 399, 599] as const).map((price) => {
+                <div className="max-w-md mx-auto">
+                  {([30] as const).map((price) => {
                     const qrUrl = (plans as any)[price];
                     const isUploading = uploadingQrPlan === price;
                     const fileInputId = `qr-upload-input-${price}`;
 
                     return (
-                      <Card key={price} className="bg-white/[0.01] border-white/5 relative overflow-hidden flex flex-col h-full">
+                      <Card key={price} className="bg-white/[0.01] border-white/10 relative overflow-hidden flex flex-col h-full">
                         <CardHeader className="pb-3">
                           <CardTitle className="text-white text-base flex justify-between items-center">
-                            <span>Plan {price} /-</span>
-                            <span className="text-xs text-neutral-500 font-normal">
-                              {price === 599 ? 'All Apps Lifetime' : price === 399 ? 'Mobile & Desktop' : 'Desktop Only'}
+                            <span>Plan ₹{price} /-</span>
+                            <span className="text-xs text-emerald-400 font-medium">
+                              All Apps Lifetime
                             </span>
                           </CardTitle>
                         </CardHeader>
                         <CardContent className="flex-1 flex flex-col items-center justify-between pb-6">
-                          <div className="w-40 h-40 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center overflow-hidden mb-5 relative group">
+                          <div className="w-48 h-48 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center overflow-hidden mb-5 relative group">
                             {qrUrl ? (
-                              <img src={qrUrl} alt={`Plan ${price} QR`} className="w-full h-full object-contain" />
+                              <img src={qrUrl} alt={`Plan ₹${price} QR Scanner`} className="w-full h-full object-contain" />
                             ) : (
                               <div className="flex flex-col items-center text-center p-4">
                                 <QrCode className="w-8 h-8 text-neutral-600 mb-2" />
-                                <span className="text-xs text-neutral-500">No QR Code Uploaded</span>
+                                <span className="text-xs text-neutral-500">No QR Scanner Uploaded</span>
                               </div>
                             )}
                             
@@ -1612,10 +1610,10 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
                             <button
                               onClick={() => document.getElementById(fileInputId)?.click()}
                               disabled={isUploading}
-                              className="w-full py-2 px-4 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+                              className="w-full py-2.5 px-4 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
                             >
                               <Upload className="w-3.5 h-3.5" />
-                              {qrUrl ? 'Change QR Image' : 'Upload QR Image'}
+                              {qrUrl ? 'Change QR Scanner' : 'Upload QR Scanner'}
                             </button>
                           </div>
                         </CardContent>

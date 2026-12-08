@@ -234,7 +234,7 @@ export default function Home() {
   const [checkoutEmail, setCheckoutEmail] = useState('');
   const [checkoutScreenshot, setCheckoutScreenshot] = useState<File | null>(null);
   const [uploadingScreenshotProgress, setUploadingScreenshotProgress] = useState(0);
-  const [plansQrs, setPlansQrs] = useState<Record<number, string | null>>({ 99: null, 399: null, 599: null });
+  const [plansQrs, setPlansQrs] = useState<Record<number, string | null>>({ 30: null });
   const [subGateTab, setSubGateTab] = useState<'subscribe' | 'access'>('subscribe');
   const [accessEmailInput, setAccessEmailInput] = useState('');
 
@@ -692,9 +692,9 @@ export default function Home() {
         alert('Product Code Verified successfully! Unlocked all downloads.');
         setVerifiedEmail(productCodeEmail.trim().toLowerCase());
         setSubscriptionStatus('approved');
-        setUserPlan(599);
+        setUserPlan(30);
         localStorage.setItem('lim_user_email', productCodeEmail.trim().toLowerCase());
-        localStorage.setItem('lim_user_plan', '599');
+        localStorage.setItem('lim_user_plan', '30');
       } else {
         const errData = await res.json();
         alert(errData.error || 'Failed to verify product code.');
@@ -708,7 +708,7 @@ export default function Home() {
   // Get the latest file for each device type that has at least one file, filtered by plan
   const allowedTypesByPlan = (() => {
     if (subscriptionStatus !== 'approved' || userPlan === null) return [];
-    if (userPlan >= 599 || userPlan === 149) return ['android', 'iphone', 'tv', 'desktop', 'macbook'];
+    if (userPlan === 30 || userPlan >= 599 || userPlan === 149) return ['android', 'iphone', 'tv', 'desktop', 'macbook'];
     if (userPlan >= 399 || userPlan === 109) return ['android', 'iphone', 'desktop', 'macbook'];
     if (userPlan >= 99 || userPlan === 49) return ['desktop', 'macbook'];
     return [];
@@ -1185,42 +1185,41 @@ export default function Home() {
                       animate={{ opacity: 1 }}
                       className="space-y-6"
                     >
-                      <div className="grid gap-6 md:grid-cols-3">
+                      <div className="max-w-md mx-auto">
                         {[
                           {
-                            price: 99,
-                            title: 'Desktop App Plan',
-                            desc: 'Essential plan designed exclusively for computer users.',
-                            benefits: ['Access to Desktop App', 'Windows, macOS, Linux', 'Regular software updates'],
-                          },
-                          {
-                            price: 399,
-                            title: 'Mobile & Desktop Plan',
-                            desc: 'Dual access plan for both mobile and desktop convenience.',
-                            benefits: ['Access to Android Mobile App', 'Access to Desktop App', 'Regular software updates'],
-                          },
-                          {
-                            price: 599,
+                            price: 30,
                             title: 'All Apps Lifetime Plan',
-                            desc: 'All-inclusive lifetime access for every device.',
-                            benefits: ['Access to Android Mobile App', 'Access to Desktop App', 'Access to TV App (Android TV, Fire TV)', 'Priority customer support', 'Regular software updates'],
+                            desc: 'All-inclusive lifetime access to every Lightinmotion app across all devices.',
+                            benefits: [
+                              'Access to Android Mobile App',
+                              'Access to iPhone Web App',
+                              'Access to Desktop & MacBook App',
+                              'Access to TV App (Android TV, Fire TV)',
+                              'Lifetime software updates & priority support',
+                            ],
                           },
                         ].map((plan) => (
                           <Card
                             key={plan.price}
-                            className="bg-white/[0.01] border-white/5 flex flex-col justify-between h-full p-6 hover:border-white/10 transition-colors group cursor-pointer"
+                            className="bg-white/[0.01] border-white/10 flex flex-col justify-between h-full p-6 hover:border-sky-500/40 transition-colors group cursor-pointer"
                             onClick={() => {
                               setCheckoutPlan(plan.price);
                               setCheckoutStep('details');
                             }}
                           >
                             <div className="space-y-4">
-                              <h3 className="text-lg font-bold text-white group-hover:text-sky-400 transition-colors">
-                                {plan.title}
-                              </h3>
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-lg font-bold text-white group-hover:text-sky-400 transition-colors">
+                                  {plan.title}
+                                </h3>
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-semibold text-emerald-400">
+                                  Lifetime
+                                </span>
+                              </div>
                               <p className="text-xs text-neutral-500 leading-relaxed">{plan.desc}</p>
-                              <div className="text-2xl font-bold text-white pt-2">
-                                {plan.price} /- <span className="text-xs text-neutral-500 font-normal">one-time</span>
+                              <div className="text-3xl font-bold text-white pt-2">
+                                ₹{plan.price} <span className="text-xs text-neutral-500 font-normal">/- one-time lifetime</span>
                               </div>
                               <ul className="space-y-2 pt-4 border-t border-white/5">
                                 {plan.benefits.map((b, i) => (
@@ -1231,8 +1230,8 @@ export default function Home() {
                                 ))}
                               </ul>
                             </div>
-                            <button className="w-full mt-6 py-2.5 rounded-xl bg-white/5 group-hover:bg-white group-hover:text-black text-white font-semibold transition-all text-xs border border-white/10 group-hover:border-transparent">
-                              Select Plan
+                            <button className="w-full mt-6 py-2.5 rounded-xl bg-white text-black font-semibold hover:bg-neutral-200 transition-all text-xs">
+                              Get Lifetime Access — ₹{plan.price}
                             </button>
                           </Card>
                         ))}
@@ -1322,7 +1321,7 @@ export default function Home() {
                       </div>
                       
                       <div className="text-center space-y-2">
-                        <h3 className="text-base font-bold text-white">Scan & Pay {checkoutPlan}/-</h3>
+                        <h3 className="text-base font-bold text-white">Scan & Pay ₹{checkoutPlan}/-</h3>
                         <p className="text-xs text-neutral-500 leading-relaxed">
                           Scan the QR code below using any UPI app (Google Pay, PhonePe, Paytm, etc.) to complete payment.
                         </p>
