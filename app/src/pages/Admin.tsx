@@ -566,7 +566,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
       return;
     }
 
-    const ALLOWED = ['.apk', '.exe', '.dmg', '.zip', '.ipa'];
+    const ALLOWED = ['.apk', '.exe', '.dmg', '.zip', '.ipa', '.bin'];
     const ext = '.' + file.name.split('.').pop()?.toLowerCase();
     if (!ALLOWED.includes(ext)) {
       showNotification(`Invalid file type. Allowed: ${ALLOWED.join(', ')}`, 'error');
@@ -1258,7 +1258,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
                             {dragActive ? 'Drop file here' : selectedDeviceType ? 'Click or drag file to upload' : 'Select a device type first'}
                           </p>
                           <p className="text-xs text-neutral-600 mt-1">
-                            Supports: APK, EXE, DMG, ZIP, IPA — Max 500 MB
+                            Supports: APK, EXE, DMG, ZIP, IPA, BIN — Max 500 MB
                           </p>
                         </div>
                       </div>
