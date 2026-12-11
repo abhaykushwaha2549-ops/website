@@ -27,11 +27,11 @@ if (USE_SUPABASE) {
   supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 }
 
-const B2_KEY_ID = process.env.B2_KEY_ID || '';
-const B2_APPLICATION_KEY = process.env.B2_APPLICATION_KEY || '';
-const B2_BUCKET_NAME = process.env.B2_BUCKET_NAME || '';
-const B2_ENDPOINT = process.env.B2_ENDPOINT || '';
-const B2_REGION = process.env.B2_REGION || '';
+const B2_KEY_ID = (process.env.B2_KEY_ID || '').trim();
+const B2_APPLICATION_KEY = (process.env.B2_APPLICATION_KEY || '').trim();
+const B2_BUCKET_NAME = (process.env.B2_BUCKET_NAME || '').trim();
+const B2_ENDPOINT = (process.env.B2_ENDPOINT || '').trim();
+const B2_REGION = (process.env.B2_REGION || '').trim();
 
 const USE_B2 = !!(B2_KEY_ID && B2_APPLICATION_KEY && B2_BUCKET_NAME && B2_ENDPOINT && B2_REGION);
 
