@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import {
   Upload,
+  Cpu,
   Smartphone,
   Tv,
   Monitor,
@@ -98,6 +99,16 @@ const deviceTypeConfig = {
     border: 'border-amber-500/20',
     gradient: 'from-amber-500 to-orange-600',
     dot: 'bg-amber-400',
+  },
+  firmware: {
+    label: 'ESP32 Firmware (.bin)',
+    shortLabel: 'Firmware',
+    icon: Cpu,
+    color: 'text-cyan-400',
+    bg: 'bg-cyan-500/10',
+    border: 'border-cyan-500/20',
+    gradient: 'from-cyan-500 to-sky-600',
+    dot: 'bg-cyan-400',
   },
 } as const;
 
@@ -1215,7 +1226,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
                       ref={inputRef}
                       type="file"
                       className="hidden"
-                      accept=".apk,.exe,.dmg,.zip,.ipa"
+                      accept=".apk,.exe,.dmg,.zip,.ipa,.bin"
                       onChange={handleChange}
                     />
 

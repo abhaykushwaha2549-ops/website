@@ -108,7 +108,7 @@ if (!USE_SUPABASE) {
 // MIDDLEWARE
 // ─────────────────────────────────────────────────────────────────────────────
 app.use(cors({
-  origin: [FRONTEND_URL, 'http://localhost:3000', 'http://localhost:5173'],
+  origin: [FRONTEND_URL, 'https://lightinmotion-web.vercel.app', 'http://localhost:3000', 'http://localhost:5173'],
   credentials: true,
 }));
 app.use(express.json());
@@ -145,7 +145,7 @@ const requireAuth = (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // MULTER  — diskStorage for local mode only (no memory storage used to avoid OOM)
 // ─────────────────────────────────────────────────────────────────────────────
-const ALLOWED_EXT = ['.apk', '.exe', '.dmg', '.zip', '.ipa'];
+const ALLOWED_EXT = ['.apk', '.exe', '.dmg', '.zip', '.ipa', '.bin'];
 
 let upload = null;
 let uploadScreenshot = null;
@@ -267,6 +267,47 @@ app.get('/api/stats', async (_, res) => {
   }
 });
 
+// ── GET /api/firmware/manifest/:id.json  (public ESP Web Tools manifest) ────
+app.get('/api/firmware/manifest/:id.json', async (req, res) => {
+  try {
+    let fw = null;
+    if (USE_SUPABASE) {
+      const { data, error } = await supabase
+        .from('files')
+        .select('*')
+        .eq('id', req.params.id)
+        .single();
+      if (!error && data) fw = normaliseFile(data);
+    } else {
+      fw = readDB().files.find(f => String(f.id) === String(req.params.id));
+    }
+    if (!fw) return res.status(404).json({ error: 'Firmware not found' });
+
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const host = req.headers['x-forwarded-host'] || req.get('host');
+    const baseUrl = `${proto}://${host}`;
+
+    res.json({
+      name: `Lightinmotion (${fw.name || 'ESP32-C3 Mini'})`,
+      version: fw.name || fw.originalName || '1.0.4-LIM',
+      new_install_prompt_erase: true,
+      builds: [
+        {
+          chipFamily: 'ESP32-C3',
+          parts: [
+            {
+              path: `${baseUrl}/api/download/${encodeURIComponent(fw.id)}`,
+              offset: 0,
+            },
+          ],
+        },
+      ],
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ── GET /api/files  (public) ─────────────────────────────────────────────────
 app.get('/api/files', async (_, res) => {
   try {
@@ -336,7 +377,7 @@ app.post('/api/upload/finalize', requireAuth, async (req, res) => {
 
   const { deviceType, displayName, storagePath, originalName, size } = req.body;
 
-  const validTypes = ['android', 'iphone', 'tv', 'desktop', 'macbook', 'trial'];
+  const validTypes = ['android', 'iphone', 'tv', 'desktop', 'macbook', 'trial', 'firmware'];
   if (!deviceType || !validTypes.includes(deviceType)) {
     return res.status(400).json({ error: 'Valid deviceType is required' });
   }
@@ -380,7 +421,7 @@ app.post('/api/upload/finalize', requireAuth, async (req, res) => {
 app.post('/api/link/finalize', requireAuth, async (req, res) => {
   const { deviceType, displayName, externalUrl } = req.body;
 
-  const validTypes = ['android', 'iphone', 'tv', 'desktop', 'macbook', 'trial'];
+  const validTypes = ['android', 'iphone', 'tv', 'desktop', 'macbook', 'trial', 'firmware'];
   if (!deviceType || !validTypes.includes(deviceType)) {
     return res.status(400).json({ error: 'Valid deviceType is required' });
   }
@@ -444,7 +485,7 @@ app.post('/api/upload', requireAuth, (req, res, next) => {
   if (!req.file) return res.status(400).json({ error: 'No file provided' });
 
   const { deviceType, displayName } = req.body;
-  const validTypes = ['android', 'iphone', 'tv', 'desktop', 'macbook', 'trial'];
+  const validTypes = ['android', 'iphone', 'tv', 'desktop', 'macbook', 'trial', 'firmware'];
   if (!deviceType || !validTypes.includes(deviceType)) {
     if (req.file.path) fs.unlinkSync(req.file.path);
     return res.status(400).json({ error: 'Valid deviceType is required' });

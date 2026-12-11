@@ -133,6 +133,7 @@ const features = [
 const navLinks = [
   { label: 'Home', href: '#hero' },
   { label: 'Downloads', href: '#downloads' },
+  { label: 'Firmware', href: '/firmware' },
   { label: 'Features', href: '#features' },
 ];
 
@@ -924,6 +925,13 @@ export default function Home() {
                       Trial App
                     </button>
                   )}
+                  <a
+                    href="/firmware"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 font-medium hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+                  >
+                    <Zap className="w-4 h-4" />
+                    Flash Firmware
+                  </a>
                 </div>
 
                 {/* Stats */}
