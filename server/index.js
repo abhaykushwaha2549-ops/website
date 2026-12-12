@@ -92,12 +92,12 @@ if (!USE_SUPABASE) {
   if (!fs.existsSync(SCREENSHOTS_DIR)) fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
   if (!fs.existsSync(REVIEWS_DIR)) fs.mkdirSync(REVIEWS_DIR, { recursive: true });
   if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify({ files: [], totalDownloads: 0, subscriptions: [], plans: { 30: null }, productCodes: [], reviews: [] }, null, 2));
+    fs.writeFileSync(DB_PATH, JSON.stringify({ files: [], totalDownloads: 0, subscriptions: [], plans: { 49: null }, productCodes: [], reviews: [] }, null, 2));
   } else {
     const _db = readDB();
     if (typeof _db.totalDownloads !== 'number') { _db.totalDownloads = 0; }
     if (!_db.subscriptions) { _db.subscriptions = []; }
-    if (!_db.plans) { _db.plans = { 30: null }; }
+    if (!_db.plans) { _db.plans = { 49: null }; }
     if (!_db.productCodes) { _db.productCodes = []; }
     if (!_db.reviews) { _db.reviews = []; }
     writeDB(_db);
@@ -622,7 +622,7 @@ app.get('/api/status', (_, res) => {
 // GET /api/plans (public)
 app.get('/api/plans', async (req, res) => {
   try {
-    const plansData = { 30: null };
+    const plansData = { 49: null };
     
     if (USE_SUPABASE) {
       const { data, error } = await supabase
@@ -649,7 +649,7 @@ app.get('/api/plans', async (req, res) => {
       }
     } else {
       const db = readDB();
-      const plans = db.plans || { 30: null };
+      const plans = db.plans || { 49: null };
       const baseUrl = `${req.protocol}://${req.get('host')}`;
       for (const price of [30, 99, 399, 599, 49, 109, 149]) {
         if (plans[price]) {
@@ -732,7 +732,7 @@ app.post('/api/admin/plans/qr/local', requireAuth, (req, res, next) => {
   }
   
   const db = readDB();
-  db.plans = db.plans || { 30: null };
+  db.plans = db.plans || { 49: null };
   const oldFile = db.plans[price];
   if (oldFile) {
     const oldPath = path.join(QRS_DIR, oldFile);
@@ -1163,7 +1163,7 @@ app.post('/api/subscription/verify-code', async (req, res) => {
           id: uuidv4(),
           name: 'Product Owner',
           email: cleanEmail,
-          plan_price: 30,
+          plan_price: 49,
           screenshot_path: `product-code: ${cleanCode}`,
           status: 'approved',
           created_at: now,
@@ -1191,7 +1191,7 @@ app.post('/api/subscription/verify-code', async (req, res) => {
         id: subIdx !== -1 ? db.subscriptions[subIdx].id : uuidv4(),
         name: 'Product Owner',
         email: cleanEmail,
-        planPrice: 30,
+        planPrice: 49,
         filename: 'product-code',
         screenshotUrl: 'product-code',
         status: 'approved',

@@ -379,7 +379,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
   const [selectedScreenshotUrl, setSelectedScreenshotUrl] = useState<string | null>(null);
 
   // Plans/QRs states
-  const [plans, setPlans] = useState<Record<number, string | null>>({ 30: null });
+  const [plans, setPlans] = useState<Record<number, string | null>>({ 49: null });
   const [loadingPlans, setLoadingPlans] = useState(false);
   const [uploadingQrPlan, setUploadingQrPlan] = useState<number | null>(null);
   const [uploadingQrProgress, setUploadingQrProgress] = useState(0);
@@ -1561,7 +1561,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
             <CardHeader>
               <CardTitle className="text-white text-base">Subscription QR Scanner</CardTitle>
               <CardDescription className="text-neutral-500 text-sm">
-                Upload the payment QR scanner image for the ₹30 All Apps Lifetime plan. Users will see this QR code when they checkout.
+                Upload the payment QR scanner image for the ₹49 All Apps Lifetime plan. Users will see this QR code when they checkout.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -1571,7 +1571,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
                 </div>
               ) : (
                 <div className="max-w-md mx-auto">
-                  {([30] as const).map((price) => {
+                  {([49] as const).map((price) => {
                     const qrUrl = (plans as any)[price];
                     const isUploading = uploadingQrPlan === price;
                     const fileInputId = `qr-upload-input-${price}`;

@@ -235,7 +235,7 @@ export default function Home() {
   const [checkoutEmail, setCheckoutEmail] = useState('');
   const [checkoutScreenshot, setCheckoutScreenshot] = useState<File | null>(null);
   const [uploadingScreenshotProgress, setUploadingScreenshotProgress] = useState(0);
-  const [plansQrs, setPlansQrs] = useState<Record<number, string | null>>({ 30: null });
+  const [plansQrs, setPlansQrs] = useState<Record<number, string | null>>({ 49: null });
   const [subGateTab, setSubGateTab] = useState<'subscribe' | 'access'>('subscribe');
   const [accessEmailInput, setAccessEmailInput] = useState('');
 
@@ -693,9 +693,9 @@ export default function Home() {
         alert('Product Code Verified successfully! Unlocked all downloads.');
         setVerifiedEmail(productCodeEmail.trim().toLowerCase());
         setSubscriptionStatus('approved');
-        setUserPlan(30);
+        setUserPlan(49);
         localStorage.setItem('lim_user_email', productCodeEmail.trim().toLowerCase());
-        localStorage.setItem('lim_user_plan', '30');
+        localStorage.setItem('lim_user_plan', '49');
       } else {
         const errData = await res.json();
         alert(errData.error || 'Failed to verify product code.');
@@ -709,9 +709,9 @@ export default function Home() {
   // Get the latest file for each device type that has at least one file, filtered by plan
   const allowedTypesByPlan = (() => {
     if (subscriptionStatus !== 'approved' || userPlan === null) return [];
-    if (userPlan === 30 || userPlan >= 599 || userPlan === 149) return ['android', 'iphone', 'tv', 'desktop', 'macbook'];
+    if (userPlan === 49 || userPlan === 30 || userPlan >= 599 || userPlan === 149) return ['android', 'iphone', 'tv', 'desktop', 'macbook'];
     if (userPlan >= 399 || userPlan === 109) return ['android', 'iphone', 'desktop', 'macbook'];
-    if (userPlan >= 99 || userPlan === 49) return ['desktop', 'macbook'];
+    if (userPlan >= 99) return ['desktop', 'macbook'];
     return [];
   })();
 
@@ -1196,7 +1196,7 @@ export default function Home() {
                       <div className="max-w-md mx-auto">
                         {[
                           {
-                            price: 30,
+                            price: 49,
                             title: 'All Apps Lifetime Plan',
                             desc: 'All-inclusive lifetime access to every Lightinmotion app across all devices.',
                             benefits: [
