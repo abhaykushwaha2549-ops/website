@@ -404,7 +404,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
   // ── Fetch files
   const fetchFiles = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/files`);
+      const res = await fetch(`${API_BASE}/api/files`, { headers: authHeaders });
       if (res.ok) {
         const data = await res.json();
         setFiles(data);

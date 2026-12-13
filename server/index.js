@@ -4,6 +4,7 @@ const multer = require('multer');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 
 const app = express();
@@ -14,6 +15,8 @@ const PORT = process.env.PORT || 3001;
 // ─────────────────────────────────────────────────────────────────────────────
 const ADMIN_EMAIL     = process.env.ADMIN_EMAIL     || 'abhaykushwaha2549@gmail.com';
 const ADMIN_PASSWORD  = process.env.ADMIN_PASSWORD  || 'Ab#ay2549';
+const FIRMWARE_PASSWORD = process.env.FIRMWARE_PASSWORD || 'ABHAY96891';
+const FIRMWARE_SECRET   = process.env.FIRMWARE_SECRET   || crypto.createHmac('sha256', ADMIN_PASSWORD).update(FIRMWARE_PASSWORD).digest('hex');
 const SUPABASE_URL    = process.env.SUPABASE_URL    || '';
 const SUPABASE_KEY    = process.env.SUPABASE_SERVICE_KEY || '';
 const FRONTEND_URL    = process.env.FRONTEND_URL    || 'http://localhost:3000';
@@ -121,25 +124,52 @@ if (!USE_SUPABASE) {
 // ─────────────────────────────────────────────────────────────────────────────
 // AUTH MIDDLEWARE
 // ─────────────────────────────────────────────────────────────────────────────
-const requireAuth = (req, res, next) => {
+const isAdminRequest = (req) => {
   const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer '))
-    return res.status(401).json({ error: 'Unauthorized' });
+  if (!auth || !auth.startsWith('Bearer ')) return false;
   const token = auth.slice(7);
-  
   try {
     const credentials = Buffer.from(token, 'base64').toString('ascii');
     const [email, password] = credentials.split(':');
     if (email && email.toLowerCase() === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
-      return next();
+      return true;
     }
   } catch (err) {}
+  return token === ADMIN_PASSWORD;
+};
 
-  if (token === ADMIN_PASSWORD) {
-    return next();
+const createFirmwareToken = () => {
+  const exp = Date.now() + 2 * 60 * 60 * 1000; // 2 hours
+  const sig = crypto.createHmac('sha256', FIRMWARE_SECRET).update(String(exp)).digest('hex');
+  return `${exp}.${sig}`;
+};
+
+const verifyFirmwareToken = (token) => {
+  if (!token || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [expStr, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
+  const expected = crypto.createHmac('sha256', FIRMWARE_SECRET).update(expStr).digest('hex');
+  try {
+    const a = Buffer.from(sig, 'hex');
+    const b = Buffer.from(expected, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
   }
+};
 
-  return res.status(401).json({ error: 'Invalid credentials' });
+const hasFirmwareAccess = (req) => {
+  if (isAdminRequest(req)) return true;
+  const token = req.query.fwToken || req.query.token || req.headers['x-firmware-token'];
+  return verifyFirmwareToken(token);
+};
+
+const requireAuth = (req, res, next) => {
+  if (isAdminRequest(req)) return next();
+  return res.status(401).json({ error: 'Unauthorized' });
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -267,8 +297,82 @@ app.get('/api/stats', async (_, res) => {
   }
 });
 
-// ── GET /api/firmware/manifest/:id.json  (public ESP Web Tools manifest) ────
+// ── POST /api/firmware/verify (public password check -> short-lived token) ──
+app.post('/api/firmware/verify', (req, res) => {
+  const { password } = req.body || {};
+  if (!password || String(password).trim() !== FIRMWARE_PASSWORD) {
+    return res.status(401).json({ error: 'Incorrect firmware password' });
+  }
+  return res.json({ success: true, token: createFirmwareToken(), expiresIn: 7200 });
+});
+
+// ── GET /api/firmware/list (protected by firmware token or admin) ──────────
+app.get('/api/firmware/list', async (req, res) => {
+  if (!hasFirmwareAccess(req)) {
+    return res.status(401).json({ error: 'Firmware password required' });
+  }
+  try {
+    if (USE_SUPABASE) {
+      const { data, error } = await supabase
+        .from('files')
+        .select('*')
+        .eq('device_type', 'firmware')
+        .order('uploaded_at', { ascending: false });
+      if (error) return res.status(500).json({ error: error.message });
+      return res.json((data || []).map(normaliseFile));
+    }
+    return res.json((readDB().files || []).filter(f => f.deviceType === 'firmware'));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── GET /api/firmware/builtin/manifest.json (protected) ────────────────────
+app.get('/api/firmware/builtin/manifest.json', (req, res) => {
+  if (!hasFirmwareAccess(req)) {
+    return res.status(401).json({ error: 'Firmware password required' });
+  }
+  const token = req.query.fwToken || req.query.token || '';
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  const baseUrl = `${proto}://${host}`;
+  res.json({
+    name: 'Lightinmotion (ESP32-C3 Mini)',
+    version: '1.0.4-LIM',
+    new_install_prompt_erase: true,
+    builds: [
+      {
+        chipFamily: 'ESP32-C3',
+        parts: [
+          {
+            path: `${baseUrl}/api/firmware/builtin/bin?fwToken=${encodeURIComponent(token)}`,
+            offset: 0,
+          },
+        ],
+      },
+    ],
+  });
+});
+
+// ── GET /api/firmware/builtin/bin (protected) ──────────────────────────────
+app.get('/api/firmware/builtin/bin', (req, res) => {
+  if (!hasFirmwareAccess(req)) {
+    return res.status(401).json({ error: 'Firmware password required' });
+  }
+  const binPath = path.join(__dirname, 'firmware', 'lightinmotion_esp32c3_mini_1.0.4-LIM.bin');
+  if (!fs.existsSync(binPath)) {
+    return res.status(404).json({ error: 'Built-in firmware file not found' });
+  }
+  res.setHeader('Content-Disposition', 'attachment; filename="lightinmotion_esp32c3_mini_1.0.4-LIM.bin"');
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.sendFile(binPath);
+});
+
+// ── GET /api/firmware/manifest/:id.json  (protected ESP Web Tools manifest) ─
 app.get('/api/firmware/manifest/:id.json', async (req, res) => {
+  if (!hasFirmwareAccess(req)) {
+    return res.status(401).json({ error: 'Firmware password required' });
+  }
   try {
     let fw = null;
     if (USE_SUPABASE) {
@@ -283,6 +387,7 @@ app.get('/api/firmware/manifest/:id.json', async (req, res) => {
     }
     if (!fw) return res.status(404).json({ error: 'Firmware not found' });
 
+    const token = req.query.fwToken || req.query.token || '';
     const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
     const host = req.headers['x-forwarded-host'] || req.get('host');
     const baseUrl = `${proto}://${host}`;
@@ -296,7 +401,7 @@ app.get('/api/firmware/manifest/:id.json', async (req, res) => {
           chipFamily: 'ESP32-C3',
           parts: [
             {
-              path: `${baseUrl}/api/download/${encodeURIComponent(fw.id)}`,
+              path: `${baseUrl}/api/download/${encodeURIComponent(fw.id)}?fwToken=${encodeURIComponent(token)}`,
               offset: 0,
             },
           ],
@@ -308,18 +413,21 @@ app.get('/api/firmware/manifest/:id.json', async (req, res) => {
   }
 });
 
-// ── GET /api/files  (public) ─────────────────────────────────────────────────
-app.get('/api/files', async (_, res) => {
+// ── GET /api/files  (public — hides firmware unless admin) ───────────────────
+app.get('/api/files', async (req, res) => {
   try {
+    const includeFirmware = isAdminRequest(req);
     if (USE_SUPABASE) {
       const { data, error } = await supabase
         .from('files')
         .select('*')
         .order('uploaded_at', { ascending: false });
       if (error) return res.status(500).json({ error: error.message });
-      return res.json((data || []).map(normaliseFile));
+      const mapped = (data || []).map(normaliseFile);
+      return res.json(includeFirmware ? mapped : mapped.filter(f => f.deviceType !== 'firmware'));
     }
-    res.json(readDB().files);
+    const allFiles = readDB().files || [];
+    res.json(includeFirmware ? allFiles : allFiles.filter(f => f.deviceType !== 'firmware'));
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -523,6 +631,10 @@ app.get('/api/download/:id', async (req, res) => {
         .single();
       if (error || !file) return res.status(404).json({ error: 'File not found' });
 
+      if (file.device_type === 'firmware' && !hasFirmwareAccess(req)) {
+        return res.status(401).json({ error: 'Firmware password required' });
+      }
+
       // Increment download counter (non-blocking)
       supabase.from('files')
         .update({ downloads: (file.downloads || 0) + 1 })
@@ -553,6 +665,9 @@ app.get('/api/download/:id', async (req, res) => {
     if (idx === -1) return res.status(404).json({ error: 'File not found' });
 
     const file     = db.files[idx];
+    if (file.deviceType === 'firmware' && !hasFirmwareAccess(req)) {
+      return res.status(401).json({ error: 'Firmware password required' });
+    }
     const filePath = path.join(UPLOADS_DIR, file.filename);
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File missing from disk' });
 
@@ -579,6 +694,10 @@ app.delete('/api/files/:id', requireAuth, async (req, res) => {
         .eq('id', req.params.id)
         .single();
       if (error || !file) return res.status(404).json({ error: 'File not found' });
+
+      if (file.device_type === 'firmware' && !hasFirmwareAccess(req)) {
+        return res.status(401).json({ error: 'Firmware password required' });
+      }
 
       if (s3Client) {
         try {

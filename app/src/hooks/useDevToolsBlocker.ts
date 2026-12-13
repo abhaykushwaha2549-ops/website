@@ -25,67 +25,67 @@ export function useDevToolsBlocker() {
     // 1. Disable Right Click Context Menu
     const handleContextMenu = (e: MouseEvent) => {
       e.preventDefault();
+      e.stopPropagation();
     };
 
-    // 2. Disable Common Inspect Shortcuts
+    // 2. Disable Common Inspect & Save/Source Shortcuts (Windows/Linux + macOS)
     const handleKeyDown = (e: KeyboardEvent) => {
-      // F12 key
-      if (e.key === 'F12') {
+      const key = e.key?.toLowerCase();
+
+      // F12
+      if (e.key === 'F12' || e.keyCode === 123) {
         e.preventDefault();
+        e.stopPropagation();
         return false;
       }
 
-      // Ctrl + Shift + I (Inspect Elements)
-      if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i')) {
+      // Ctrl + Shift + I / J / C / K (Inspect, Console, Element Picker, Firefox Console)
+      if (e.ctrlKey && e.shiftKey && (key === 'i' || key === 'j' || key === 'c' || key === 'k')) {
         e.preventDefault();
+        e.stopPropagation();
         return false;
       }
 
-      // Ctrl + Shift + J (Console)
-      if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j')) {
+      // macOS: Cmd + Option + I / J / C / K / U
+      if (e.metaKey && e.altKey && (key === 'i' || key === 'j' || key === 'c' || key === 'k' || key === 'u')) {
         e.preventDefault();
+        e.stopPropagation();
         return false;
       }
 
-      // Ctrl + Shift + C (Inspect Element selector)
-      if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c')) {
+      // Ctrl/Cmd + U (View Source) or Ctrl/Cmd + S (Save Page)
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (key === 'u' || key === 's')) {
         e.preventDefault();
-        return false;
-      }
-
-      // Ctrl + U (View Source Code)
-      if (e.ctrlKey && (e.key === 'u' || e.key === 'U')) {
-        e.preventDefault();
+        e.stopPropagation();
         return false;
       }
     };
 
     // 3. DevTools Detection & Infinite debugger loop
     let devtoolsInterval: number | any;
-    
+
     const startDebuggerLoop = () => {
       devtoolsInterval = setInterval(() => {
         const startTime = performance.now();
         // eslint-disable-next-line no-debugger
         debugger;
         const endTime = performance.now();
-        
-        // If DevTools is open, execution pauses inside the debugger statement,
-        // causing the duration to exceed 100ms
+
         if (endTime - startTime > 100) {
+          console.clear();
           document.body.innerHTML = '<div style="display:flex;justify-content:center;align-items:center;height:100vh;background:#000;color:#fff;font-family:sans-serif;font-size:1.5rem;text-align:center;padding:20px;">Developer console access is disabled.</div>';
         }
-      }, 500);
+      }, 400);
     };
 
-    document.addEventListener('contextmenu', handleContextMenu);
-    window.addEventListener('keydown', handleKeyDown);
-    
+    document.addEventListener('contextmenu', handleContextMenu, { capture: true });
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+
     startDebuggerLoop();
 
     return () => {
-      document.removeEventListener('contextmenu', handleContextMenu);
-      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('contextmenu', handleContextMenu, { capture: true });
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
       if (devtoolsInterval) clearInterval(devtoolsInterval);
     };
   }, []);
