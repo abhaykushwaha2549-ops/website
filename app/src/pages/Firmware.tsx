@@ -172,12 +172,6 @@ export default function Firmware() {
                 Lock
               </button>
             )}
-            <Link
-              to="/admin"
-              className="text-xs text-neutral-500 hover:text-sky-400 transition-colors"
-            >
-              Admin Upload
-            </Link>
           </div>
         </div>
 
