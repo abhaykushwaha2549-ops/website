@@ -32,6 +32,91 @@ function buildBuiltinFirmware(token: string): FirmwareOption {
   };
 }
 
+function GlowingEyes({ pupilOffset }: { pupilOffset: { x: number; y: number } }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden select-none"
+    >
+      <div className="relative w-full max-w-[980px] flex items-center justify-between px-2 sm:px-6">
+        {/* Left Eye */}
+        <svg
+          viewBox="0 0 260 130"
+          className="w-40 sm:w-64 md:w-72 h-auto -ml-8 sm:-ml-4 opacity-90 drop-shadow-[0_0_28px_rgba(34,197,94,0.22)]"
+        >
+          <defs>
+            <radialGradient id="scleraLeft" cx="55%" cy="50%" r="60%">
+              <stop offset="0%" stopColor="#1b4d38" />
+              <stop offset="65%" stopColor="#0e2c1f" />
+              <stop offset="100%" stopColor="#040d09" />
+            </radialGradient>
+            <radialGradient id="irisLeft" cx="45%" cy="45%" r="55%">
+              <stop offset="0%" stopColor="#d4c23a" />
+              <stop offset="70%" stopColor="#9d9122" />
+              <stop offset="100%" stopColor="#585412" />
+            </radialGradient>
+            <clipPath id="eyeClipLeft">
+              <path d="M 10 92 Q 115 8, 248 68 Q 140 125, 10 92 Z" />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#eyeClipLeft)">
+            <rect x="0" y="0" width="260" height="130" fill="url(#scleraLeft)" />
+            <g transform={`translate(${pupilOffset.x}, ${pupilOffset.y})`}>
+              <circle cx="148" cy="68" r="46" fill="url(#irisLeft)" />
+              <ellipse cx="148" cy="68" rx="18" ry="34" fill="#050505" />
+              <circle cx="138" cy="54" r="5" fill="#ffffff" fillOpacity="0.45" />
+            </g>
+          </g>
+          <path
+            d="M 10 92 Q 115 8, 248 68 Q 140 125, 10 92 Z"
+            fill="none"
+            stroke="#2a6b4e"
+            strokeOpacity="0.45"
+            strokeWidth="2"
+          />
+        </svg>
+
+        {/* Right Eye */}
+        <svg
+          viewBox="0 0 260 130"
+          className="w-40 sm:w-64 md:w-72 h-auto -mr-8 sm:-mr-4 opacity-90 drop-shadow-[0_0_28px_rgba(34,197,94,0.22)]"
+        >
+          <defs>
+            <radialGradient id="scleraRight" cx="45%" cy="50%" r="60%">
+              <stop offset="0%" stopColor="#1b4d38" />
+              <stop offset="65%" stopColor="#0e2c1f" />
+              <stop offset="100%" stopColor="#040d09" />
+            </radialGradient>
+            <radialGradient id="irisRight" cx="55%" cy="45%" r="55%">
+              <stop offset="0%" stopColor="#d4c23a" />
+              <stop offset="70%" stopColor="#9d9122" />
+              <stop offset="100%" stopColor="#585412" />
+            </radialGradient>
+            <clipPath id="eyeClipRight">
+              <path d="M 250 92 Q 145 8, 12 68 Q 120 125, 250 92 Z" />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#eyeClipRight)">
+            <rect x="0" y="0" width="260" height="130" fill="url(#scleraRight)" />
+            <g transform={`translate(${pupilOffset.x}, ${pupilOffset.y})`}>
+              <circle cx="112" cy="68" r="46" fill="url(#irisRight)" />
+              <ellipse cx="112" cy="68" rx="18" ry="34" fill="#050505" />
+              <circle cx="102" cy="54" r="5" fill="#ffffff" fillOpacity="0.45" />
+            </g>
+          </g>
+          <path
+            d="M 250 92 Q 145 8, 12 68 Q 120 125, 250 92 Z"
+            fill="none"
+            stroke="#2a6b4e"
+            strokeOpacity="0.45"
+            strokeWidth="2"
+          />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 export default function Firmware() {
   const [fwToken, setFwToken] = useState<string>(() => {
     try {
@@ -43,11 +128,22 @@ export default function Firmware() {
   const [passwordInput, setPasswordInput] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [pupilOffset, setPupilOffset] = useState({ x: 0, y: 0 });
 
   const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
   const [options, setOptions] = useState<FirmwareOption[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [loadingList, setLoadingList] = useState(false);
+
+  useEffect(() => {
+    const handleMove = (e: MouseEvent) => {
+      const nx = (e.clientX / window.innerWidth - 0.5) * 14;
+      const ny = (e.clientY / window.innerHeight - 0.5) * 8;
+      setPupilOffset({ x: nx, y: ny });
+    };
+    window.addEventListener('mousemove', handleMove);
+    return () => window.removeEventListener('mousemove', handleMove);
+  }, []);
 
   const lockFirmware = (message = '') => {
     setFwToken('');
@@ -150,51 +246,40 @@ export default function Firmware() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(56,189,248,0.14),transparent_55%)]" />
+      {/* Glowing Eyes Background */}
+      <GlowingEyes pupilOffset={pupilOffset} />
 
-      <div className="w-full max-w-2xl relative z-10">
-        <div className="flex items-center justify-between mb-6">
+      <div className={`w-full ${fwToken ? 'max-w-xl' : 'max-w-md'} relative z-10`}>
+        <div className="flex items-center justify-between mb-5 px-1">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm text-neutral-400 hover:text-white transition-colors"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm text-neutral-400 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Lightinmotion
           </Link>
-          <div className="flex items-center gap-4">
-            {fwToken && (
-              <button
-                type="button"
-                onClick={() => lockFirmware()}
-                className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Lock
-              </button>
-            )}
-          </div>
+          {fwToken && (
+            <button
+              type="button"
+              onClick={() => lockFirmware()}
+              className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Lock
+            </button>
+          )}
         </div>
 
-        <div className="rounded-3xl border border-white/10 bg-neutral-950/90 backdrop-blur-xl p-8 md:p-10 text-center shadow-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-medium mb-4">
-            <Cpu className="w-3.5 h-3.5" />
-            ESP Web Tools Firmware Flasher
-          </div>
-
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
-            Lightin<span className="text-sky-400">motion</span> Web Installer
-          </h1>
-
+        <div className="rounded-3xl border border-white/15 bg-[#050505]/90 backdrop-blur-md p-8 md:p-10 text-center shadow-[0_0_60px_rgba(0,0,0,0.95)]">
           {!fwToken ? (
-            /* ── Password Gate ── */
-            <form onSubmit={handleUnlock} className="mt-6 max-w-sm mx-auto space-y-4">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center">
-                <Lock className="w-6 h-6 text-sky-400" />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold text-white">Firmware Access Locked</h2>
-                <p className="mt-1 text-xs text-neutral-400">
-                  Enter the authorized password to access and install Lightinmotion firmware.
+            /* ── Password Gate (Minimal Dark + Glowing Eyes Theme) ── */
+            <form onSubmit={handleUnlock} className="space-y-6">
+              <div className="space-y-1.5">
+                <h1 className="text-3xl font-bold tracking-tight text-white">
+                  Firmware
+                </h1>
+                <p className="text-xs text-neutral-500">
+                  Enter authorized password to continue
                 </p>
               </div>
 
@@ -204,55 +289,70 @@ export default function Firmware() {
                 </div>
               )}
 
-              <input
-                type="password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Enter firmware password"
-                autoFocus
-                className="w-full rounded-xl border border-white/15 bg-black/80 px-4 py-3 text-sm text-white text-center tracking-wider outline-none focus:border-sky-400 transition-colors"
-              />
+              <div className="text-left space-y-2 pt-2">
+                <label className="text-xs text-neutral-400 flex items-center gap-1.5">
+                  <Lock className="w-3 h-3" />
+                  Password
+                </label>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="••••••••••"
+                  autoFocus
+                  className="w-full bg-transparent border-b border-white/25 focus:border-white py-2.5 text-sm text-white tracking-widest outline-none transition-colors placeholder:text-neutral-700"
+                />
+              </div>
 
-              <button
-                type="submit"
-                disabled={verifying}
-                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-400 text-black font-bold text-sm hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer"
-              >
-                <Lock className="w-4 h-4" />
-                {verifying ? 'Verifying...' : 'Unlock Firmware Installer'}
-              </button>
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={verifying}
+                  className="w-full py-2.5 px-6 rounded-full border border-white/40 bg-transparent text-white font-semibold text-sm hover:bg-white hover:text-black transition-all duration-200 disabled:opacity-50 cursor-pointer"
+                >
+                  {verifying ? 'Verifying...' : 'Unlock'}
+                </button>
+              </div>
             </form>
           ) : (
             /* ── Unlocked Firmware Installer ── */
             <>
-              <p className="mt-2 text-sm text-neutral-400 max-w-lg mx-auto">
-                Flash official Lightinmotion firmware directly to your ESP32-C3 controller from your browser in under 2 minutes.
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/15 text-neutral-300 text-xs font-medium mb-4">
+                <Cpu className="w-3.5 h-3.5 text-emerald-400" />
+                ESP Web Tools Firmware Flasher
+              </div>
+
+              <h1 className="text-3xl font-bold tracking-tight text-white">
+                Lightinmotion Web Installer
+              </h1>
+              <p className="mt-2 text-xs sm:text-sm text-neutral-400 max-w-md mx-auto">
+                Flash official Lightinmotion firmware directly to your ESP32-C3 controller from your browser.
               </p>
 
               {/* 3 Steps */}
-              <div className="mt-6 text-left max-w-md mx-auto rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-neutral-300 space-y-2">
+              <div className="mt-6 text-left rounded-2xl border border-white/10 bg-black/70 p-5 text-xs sm:text-sm text-neutral-300 space-y-2">
                 <div className="flex items-start gap-2.5">
-                  <span className="text-sky-400 font-semibold">1.</span>
+                  <span className="text-emerald-400 font-semibold">1.</span>
                   <span>Plug your <strong>ESP32-C3 Mini</strong> into a USB port on your PC or Mac.</span>
                 </div>
                 <div className="flex items-start gap-2.5">
-                  <span className="text-sky-400 font-semibold">2.</span>
+                  <span className="text-emerald-400 font-semibold">2.</span>
                   <span>Click <strong>Install</strong> below and select your <strong>USB / COM</strong> port.</span>
                 </div>
                 <div className="flex items-start gap-2.5">
-                  <span className="text-sky-400 font-semibold">3.</span>
-                  <span>Wait for flashing to finish — your controller is ready for Wi-Fi &amp; USB sync!</span>
+                  <span className="text-emerald-400 font-semibold">3.</span>
+                  <span>Wait for flashing to finish — your controller is ready!</span>
                 </div>
               </div>
 
               {/* Basic / Advanced Switch */}
-              <div className="mt-6 inline-flex rounded-full border border-white/10 bg-black/60 p-1">
+              <div className="mt-6 inline-flex rounded-full border border-white/15 bg-black p-1">
                 <button
                   type="button"
                   onClick={() => setMode('basic')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                     mode === 'basic'
-                      ? 'bg-sky-500 text-black'
+                      ? 'bg-white text-black'
                       : 'text-neutral-400 hover:text-white'
                   }`}
                 >
@@ -261,9 +361,9 @@ export default function Firmware() {
                 <button
                   type="button"
                   onClick={() => setMode('advanced')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                     mode === 'advanced'
-                      ? 'bg-sky-500 text-black'
+                      ? 'bg-white text-black'
                       : 'text-neutral-400 hover:text-white'
                   }`}
                 >
@@ -272,12 +372,12 @@ export default function Firmware() {
               </div>
 
               {/* Version Dropdown */}
-              <div className="mt-4 max-w-md mx-auto">
+              <div className="mt-4">
                 <select
                   value={selectedId}
                   onChange={(e) => setSelectedId(e.target.value)}
                   disabled={loadingList || options.length === 0}
-                  className="w-full rounded-xl border border-white/15 bg-black/80 px-4 py-3 text-sm text-white outline-none focus:border-sky-400 disabled:opacity-50"
+                  className="w-full rounded-full border border-white/20 bg-black px-5 py-3 text-xs sm:text-sm text-white outline-none focus:border-white disabled:opacity-50"
                 >
                   {options.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -289,7 +389,7 @@ export default function Firmware() {
 
               {/* Advanced Metadata */}
               {mode === 'advanced' && selected && (
-                <div className="mt-4 max-w-md mx-auto rounded-2xl border border-sky-500/20 bg-sky-500/5 p-4 text-left text-xs text-neutral-300 space-y-1.5">
+                <div className="mt-4 rounded-2xl border border-white/15 bg-black/70 p-4 text-left text-xs text-neutral-300 space-y-1.5">
                   <div><strong>Version:</strong> {selected.version}</div>
                   <div><strong>Board:</strong> {selected.board}</div>
                   <div><strong>Chip Family:</strong> {selected.chipFamily}</div>
@@ -299,7 +399,7 @@ export default function Firmware() {
                     <a
                       href={selected.downloadUrl}
                       download
-                      className="inline-flex items-center gap-1.5 text-sky-400 hover:underline"
+                      className="inline-flex items-center gap-1.5 text-emerald-400 hover:underline"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download raw .bin file
@@ -317,7 +417,7 @@ export default function Firmware() {
                     <button
                       slot="activate"
                       type="button"
-                      className="inline-flex items-center gap-2 px-9 py-3.5 rounded-full bg-gradient-to-r from-sky-400 to-cyan-400 text-black font-bold text-sm hover:opacity-95 transition-opacity shadow-lg shadow-sky-500/25 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-10 py-3 rounded-full border border-white/40 bg-transparent text-white font-semibold text-sm hover:bg-white hover:text-black transition-all duration-200 cursor-pointer"
                     >
                       <Zap className="w-4 h-4" />
                       Install Firmware
@@ -339,7 +439,7 @@ export default function Firmware() {
                 </div>
               )}
 
-              <div className="mt-5 flex items-center justify-center gap-4 text-xs text-neutral-500 flex-wrap">
+              <div className="mt-6 flex items-center justify-center gap-4 text-xs text-neutral-500 flex-wrap">
                 <span className="inline-flex items-center gap-1">
                   <Usb className="w-3.5 h-3.5" /> Close desktop app before flashing
                 </span>
