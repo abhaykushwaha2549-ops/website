@@ -870,66 +870,66 @@ export default function Home() {
                   <span className="text-xs text-neutral-400">Available on All Platforms</span>
                 </div>
 
-                <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold leading-tight">
-                  <span className="bg-clip-text text-transparent bg-gradient-to-b from-neutral-50 to-neutral-400">
+                <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold leading-tight tracking-tight">
+                  <span className="bg-clip-text text-transparent bg-gradient-to-b from-white via-neutral-100 to-neutral-400">
                     Lightin
                   </span>
-                  <span className="bg-clip-text text-transparent bg-gradient-to-r from-sky-400 to-blue-500">
+                  <span className="bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-500">
                     motion
                   </span>
                 </h1>
 
-                <p className="mt-4 md:mt-6 text-neutral-400 max-w-lg text-base md:text-lg leading-relaxed">
-                  Your content, everywhere you need it. Download our apps for mobile, iPhone, TV, and
-                  desktop — all designed for seamless performance.
+                <p className="mt-4 md:mt-6 text-neutral-400 max-w-lg text-base md:text-lg leading-relaxed font-light">
+                  Your ambient lighting ecosystem, everywhere you need it. Download our apps for mobile, iPhone, TV, and
+                  desktop — engineered for zero-lag performance.
                 </p>
 
-                <div className="mt-8 md:mt-10 flex flex-col sm:flex-row gap-3">
+                <div className="mt-8 md:mt-10 flex flex-wrap items-center gap-2.5">
                   <a
                     href="#downloads"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-white text-black font-medium hover:bg-neutral-200 transition-colors duration-200"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-sm font-semibold hover:bg-neutral-200 transition-colors duration-200 whitespace-nowrap"
                   >
-                    <Download className="w-4 h-4" />
+                    <Download className="w-4 h-4 flex-shrink-0" />
                     Download Now
                   </a>
                   <a
                     href="#features"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-white/5 text-white font-medium border border-white/10 hover:bg-white/10 transition-colors duration-200"
+                    className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-white/[0.04] text-neutral-200 text-sm font-medium border border-white/10 hover:bg-white/[0.08] transition-colors duration-200 whitespace-nowrap"
                   >
                     Learn More
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4 flex-shrink-0" />
                   </a>
                   <a
                     href="https://lightinmotionofficial.com/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg shadow-sky-500/20"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-white text-sm font-medium border border-white/15 transition-all duration-200 whitespace-nowrap"
                   >
-                    <ShoppingCart className="w-4 h-4" />
+                    <ShoppingCart className="w-4 h-4 flex-shrink-0" />
                     Visit Store
                   </a>
                   {trialFile ? (
                     <a
                       href={`${API_BASE}/api/download/${trialFile.id}`}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-medium hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg shadow-orange-500/20"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-amber-300 border border-amber-500/30 text-sm font-medium transition-all duration-200 whitespace-nowrap"
                     >
-                      <Zap className="w-4 h-4" />
+                      <Zap className="w-4 h-4 flex-shrink-0" />
                       Trial App
                     </a>
                   ) : (
                     <button
                       onClick={() => alert('Trial version is currently being prepared. Check back shortly!')}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-medium hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg shadow-orange-500/20"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-amber-300 border border-amber-500/30 text-sm font-medium transition-all duration-200 whitespace-nowrap"
                     >
-                      <Zap className="w-4 h-4" />
+                      <Zap className="w-4 h-4 flex-shrink-0" />
                       Trial App
                     </button>
                   )}
                   <a
                     href="/firmware"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 font-medium hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-neutral-300 border border-white/10 text-sm font-medium transition-all duration-200 whitespace-nowrap"
                   >
-                    <Zap className="w-4 h-4" />
+                    <Zap className="w-4 h-4 flex-shrink-0" />
                     Flash Firmware
                   </a>
                 </div>
@@ -1717,44 +1717,193 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── Features Section ── */}
-      <section id="features" className="relative py-24 md:py-32 bg-black border-t border-white/5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className="text-center mb-16"
-          >
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-b from-white to-neutral-400">
-              Why Choose Lightinmotion
-            </h2>
-            <p className="mt-4 text-neutral-400 max-w-2xl mx-auto">
-              Built with performance, security, and user experience at the core.
-            </p>
-          </motion.div>
+      {/* ── Features / Introduction & How It Works Section ── */}
+      <section id="features" className="relative py-24 md:py-32 bg-black border-t border-white/5 overflow-hidden">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.06),transparent_70%)]" />
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {features.map((feature, index) => (
-              <motion.div
-                key={feature.title}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-              >
-                <Card className="bg-white/[0.02] border-white/5 hover:border-white/10 transition-colors duration-300 h-full">
-                  <div className="p-6 md:p-8">
-                    <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center mb-4">
-                      <feature.icon className="w-5 h-5 text-sky-400" />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-24">
+          {/* Supported Platforms Strip */}
+          <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 pb-8 border-b border-white/[0.06] text-xs font-medium text-neutral-500 tracking-wide">
+            <span className="inline-flex items-center gap-2 text-neutral-300">
+              <Monitor className="w-3.5 h-3.5 text-neutral-400" /> Windows
+            </span>
+            <span className="inline-flex items-center gap-2 text-neutral-300">
+              <Laptop className="w-3.5 h-3.5 text-neutral-400" /> macOS
+            </span>
+            <span className="inline-flex items-center gap-2 text-neutral-300">
+              <Smartphone className="w-3.5 h-3.5 text-neutral-400" /> Android
+            </span>
+            <span className="inline-flex items-center gap-2 text-neutral-300">
+              <Smartphone className="w-3.5 h-3.5 text-neutral-400" /> iPhone
+            </span>
+            <span className="inline-flex items-center gap-2 text-neutral-300">
+              <Tv className="w-3.5 h-3.5 text-neutral-400" /> Android TV
+            </span>
+            <span className="inline-flex items-center gap-2 text-neutral-300">
+              <Zap className="w-3.5 h-3.5 text-neutral-400" /> ESP32-C3
+            </span>
+          </div>
+
+          {/* ── What is Lightinmotion ? ── */}
+          <div>
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.6 }}
+              className="text-center mb-12"
+            >
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/10 text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400 mb-5">
+                <Globe className="w-3 h-3 text-neutral-300" />
+                Introduction
+              </div>
+              <h2 className="text-3xl md:text-5xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-b from-white to-neutral-400">
+                What is Lightinmotion ?
+              </h2>
+              <p className="mt-4 text-sm md:text-base text-neutral-400 max-w-xl mx-auto leading-relaxed">
+                A real-time ambient lighting &amp; screen-sync ecosystem — bridging desktop, mobile, TV, and smart LED hardware with zero-lag control.
+              </p>
+            </motion.div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              {features.map((feature, index) => (
+                <motion.div
+                  key={feature.title}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.45, delay: index * 0.08 }}
+                >
+                  <div className="rounded-2xl border border-white/10 bg-[#080808] hover:border-white/20 transition-colors duration-300 p-5 flex items-center gap-4 h-full">
+                    <div className="w-11 h-11 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center flex-shrink-0">
+                      <feature.icon className="w-5 h-5 text-white" />
                     </div>
-                    <h3 className="text-lg font-semibold text-white mb-2">{feature.title}</h3>
-                    <p className="text-sm text-neutral-400 leading-relaxed">{feature.description}</p>
+                    <div>
+                      <h3 className="text-sm font-semibold text-neutral-100 leading-snug">{feature.title}</h3>
+                      <p className="text-xs text-neutral-500 mt-1 leading-relaxed">{feature.description}</p>
+                    </div>
                   </div>
-                </Card>
-              </motion.div>
-            ))}
+                </motion.div>
+              ))}
+            </div>
+          </div>
+
+          {/* ── How it Works ── */}
+          <div>
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.6 }}
+              className="text-center mb-12"
+            >
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/10 text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400 mb-5">
+                <Zap className="w-3 h-3 text-neutral-300" />
+                Choose · Install · Sync · Customize
+              </div>
+              <h2 className="text-3xl md:text-5xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-b from-white to-neutral-400">
+                How it Works
+              </h2>
+              <p className="mt-4 text-sm md:text-base text-neutral-400 max-w-xl mx-auto">
+                Get started across your desk, TV, and mobile setup in four simple steps.
+              </p>
+            </motion.div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Step 1: Choose Device */}
+              <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#0c0c0c] to-[#050505] p-6 flex flex-col justify-between min-h-[300px] overflow-hidden">
+                <div className="text-center space-y-2">
+                  <h3 className="text-base font-semibold text-white">Choose Device</h3>
+                  <p className="text-xs text-neutral-500 leading-relaxed">
+                    Select your platform — Windows, macOS, Android, iPhone, or TV.
+                  </p>
+                </div>
+                <div className="mt-8 flex items-center justify-center">
+                  <div className="w-28 h-28 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0.03)_55%,transparent_75%)] flex items-center justify-center border border-white/10">
+                    <div className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center shadow-lg">
+                      <Monitor className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 2: Connect & Sync */}
+              <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#0c0c0c] to-[#050505] p-6 flex flex-col justify-between min-h-[300px] overflow-hidden">
+                <div className="text-center space-y-2">
+                  <h3 className="text-base font-semibold text-white">Connect &amp; Sync</h3>
+                  <p className="text-xs text-neutral-500 leading-relaxed">
+                    Pair your lights instantly over Wi-Fi or USB serial sync.
+                  </p>
+                </div>
+                <div className="mt-6 space-y-1.5 text-[11px]">
+                  {[
+                    { label: 'Windows & macOS', active: false },
+                    { label: 'Android Mobile', active: false },
+                    { label: 'Screen & Audio Sync', active: true },
+                    { label: 'Android TV / Fire TV', active: false },
+                    { label: 'iPhone Web App', active: false },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${
+                        item.active
+                          ? 'bg-white/[0.08] border-white/20 text-white font-medium'
+                          : 'bg-white/[0.02] border-white/5 text-neutral-500'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${item.active ? 'bg-white' : 'bg-neutral-600'}`} />
+                      <span>{item.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Step 3: Unlock Lifetime */}
+              <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#0c0c0c] to-[#050505] p-6 flex flex-col justify-between min-h-[300px] overflow-hidden">
+                <div className="text-center space-y-2">
+                  <h3 className="text-base font-semibold text-white">Unlock Lifetime</h3>
+                  <p className="text-xs text-neutral-500 leading-relaxed">
+                    One ₹79 subscription unlocks every app across all devices.
+                  </p>
+                </div>
+                <div className="mt-6 flex flex-col items-center gap-4">
+                  <div className="w-16 h-16 rounded-2xl border border-white/15 bg-white/[0.04] flex items-center justify-center rotate-12 shadow-inner">
+                    <Shield className="w-7 h-7 text-neutral-200 -rotate-12" />
+                  </div>
+                  <a
+                    href="#downloads"
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 flex items-center justify-between text-[11px] text-neutral-400 hover:border-white/20 hover:text-white transition-colors"
+                  >
+                    <span>Unlock all apps · ₹79</span>
+                    <span className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center text-white">
+                      <ChevronRight className="w-3 h-3" />
+                    </span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Step 4: Customize Mode */}
+              <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#0c0c0c] to-[#050505] p-6 flex flex-col justify-between min-h-[300px] overflow-hidden">
+                <div className="text-center space-y-2">
+                  <h3 className="text-base font-semibold text-white">Customize Mode</h3>
+                  <p className="text-xs text-neutral-500 leading-relaxed">
+                    Fine-tune colors, brightness, zones, and music reactivity.
+                  </p>
+                </div>
+                <div className="mt-6 rounded-xl border border-white/10 bg-black/80 p-3 font-mono text-[10px] text-neutral-400 space-y-1">
+                  <div className="flex items-center gap-1.5 pb-1.5 border-b border-white/5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
+                  </div>
+                  <div className="text-neutral-300">{'{'}</div>
+                  <div className="pl-2">"mode": <span className="text-white">"screen_sync"</span>,</div>
+                  <div className="pl-2">"latency": <span className="text-white">"ultra_low"</span>,</div>
+                  <div className="pl-2">"leds": <span className="text-white">160</span></div>
+                  <div className="text-neutral-300">{'}'}</div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
