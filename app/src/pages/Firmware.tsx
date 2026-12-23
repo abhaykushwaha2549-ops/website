@@ -458,7 +458,7 @@ export default function Firmware() {
                 <div className="mt-7 flex justify-center">
                   {React.createElement(
                     'esp-web-install-button',
-                    { manifest: effectiveManifestUrl },
+                    { key: effectiveManifestUrl, manifest: effectiveManifestUrl },
                     <button
                       slot="activate"
                       type="button"
