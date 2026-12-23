@@ -17,6 +17,16 @@ interface FirmwareOption {
 
 const FW_TOKEN_STORAGE_KEY = 'lim_fw_token';
 
+function detectChipFromName(name = ''): { chipFamily: string; board: string } {
+  const s = name.toLowerCase();
+  if (/esp32[-_]?s3|\bs3\b/.test(s)) return { chipFamily: 'ESP32-S3', board: 'ESP32-S3' };
+  if (/esp32[-_]?s2|\bs2\b/.test(s)) return { chipFamily: 'ESP32-S2', board: 'ESP32-S2' };
+  if (/esp32[-_]?c6|\bc6\b/.test(s)) return { chipFamily: 'ESP32-C6', board: 'ESP32-C6' };
+  if (/esp32[-_]?c3|\bc3\b/.test(s)) return { chipFamily: 'ESP32-C3', board: 'ESP32-C3 Mini (160 LEDs · GPIO 2)' };
+  if (/esp32/.test(s)) return { chipFamily: 'ESP32', board: 'ESP32' };
+  return { chipFamily: 'ESP32-C3', board: 'ESP32-C3 Mini (160 LEDs · GPIO 2)' };
+}
+
 function buildBuiltinFirmware(token: string): FirmwareOption {
   const q = encodeURIComponent(token);
   return {
@@ -131,6 +141,7 @@ export default function Firmware() {
   const [pupilOffset, setPupilOffset] = useState({ x: 0, y: 0 });
 
   const [mode, setMode] = useState<'basic' | 'advanced'>('basic');
+  const [targetChip, setTargetChip] = useState<'auto' | 'ESP32-C3' | 'ESP32-S3' | 'ESP32'>('auto');
   const [options, setOptions] = useState<FirmwareOption[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [loadingList, setLoadingList] = useState(false);
@@ -174,17 +185,21 @@ export default function Firmware() {
         const q = encodeURIComponent(fwToken);
         const remoteFirmwares: FirmwareOption[] = (Array.isArray(files) ? files : [])
           .filter((f) => f.deviceType === 'firmware')
-          .map((f) => ({
-            id: String(f.id),
-            label: `${f.name || f.originalName} — ESP32-C3 Mini`,
-            version: f.name || f.originalName || 'Custom Firmware',
-            board: 'ESP32-C3 Mini (160 LEDs · GPIO 2)',
-            chipFamily: 'ESP32-C3',
-            offset: 0,
-            manifestUrl: `${API_BASE}/api/firmware/manifest/${encodeURIComponent(f.id)}.json?fwToken=${q}`,
-            downloadUrl: `${API_BASE}/api/download/${encodeURIComponent(f.id)}?fwToken=${q}`,
-            sizeLabel: f.sizeFormatted || undefined,
-          }));
+          .map((f) => {
+            const rawName = f.name || f.originalName || 'Custom Firmware';
+            const detected = detectChipFromName(`${f.name || ''} ${f.originalName || ''}`);
+            return {
+              id: String(f.id),
+              label: `${rawName} — ${detected.chipFamily}`,
+              version: rawName,
+              board: detected.board,
+              chipFamily: detected.chipFamily,
+              offset: 0,
+              manifestUrl: `${API_BASE}/api/firmware/manifest/${encodeURIComponent(f.id)}.json?fwToken=${q}`,
+              downloadUrl: `${API_BASE}/api/download/${encodeURIComponent(f.id)}?fwToken=${q}`,
+              sizeLabel: f.sizeFormatted || undefined,
+            };
+          });
 
         const merged = [...remoteFirmwares, builtin];
         setOptions(merged);
@@ -243,6 +258,12 @@ export default function Firmware() {
   };
 
   const selected = options.find((o) => o.id === selectedId) || options[0];
+  const effectiveChip = targetChip === 'auto' ? (selected?.chipFamily || 'ESP32-C3') : targetChip;
+  const effectiveManifestUrl = selected
+    ? targetChip === 'auto'
+      ? selected.manifestUrl
+      : `${selected.manifestUrl}&chip=${encodeURIComponent(targetChip)}`
+    : '';
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
@@ -326,14 +347,14 @@ export default function Firmware() {
                 Lightinmotion Web Installer
               </h1>
               <p className="mt-2 text-xs sm:text-sm text-neutral-400 max-w-md mx-auto">
-                Flash official Lightinmotion firmware directly to your ESP32-C3 controller from your browser.
+                Flash official Lightinmotion firmware directly to your ESP32 / ESP32-C3 / ESP32-S3 controller from your browser.
               </p>
 
               {/* 3 Steps */}
               <div className="mt-6 text-left rounded-2xl border border-white/10 bg-black/70 p-5 text-xs sm:text-sm text-neutral-300 space-y-2">
                 <div className="flex items-start gap-2.5">
                   <span className="text-emerald-400 font-semibold">1.</span>
-                  <span>Plug your <strong>ESP32-C3 Mini</strong> into a USB port on your PC or Mac.</span>
+                  <span>Plug your <strong>ESP32 controller</strong> into a USB port on your PC or Mac.</span>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <span className="text-emerald-400 font-semibold">2.</span>
@@ -371,6 +392,24 @@ export default function Firmware() {
                 </button>
               </div>
 
+              {/* Target Chip Selector */}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+                {(['auto', 'ESP32-C3', 'ESP32-S3', 'ESP32'] as const).map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setTargetChip(chip)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
+                      targetChip === chip
+                        ? 'border-white bg-white text-black'
+                        : 'border-white/15 bg-black text-neutral-400 hover:text-white hover:border-white/30'
+                    }`}
+                  >
+                    {chip === 'auto' ? 'Auto Chip' : chip}
+                  </button>
+                ))}
+              </div>
+
               {/* Version Dropdown */}
               <div className="mt-4">
                 <select
@@ -387,12 +426,18 @@ export default function Firmware() {
                 </select>
               </div>
 
+              {selected && targetChip !== 'auto' && selected.chipFamily !== targetChip && (
+                <p className="mt-2.5 text-[11px] text-amber-300/90">
+                  Selected file is labeled <strong>{selected.chipFamily}</strong> — make sure this <code>.bin</code> is compiled for <strong>{targetChip}</strong> so it boots properly.
+                </p>
+              )}
+
               {/* Advanced Metadata */}
               {mode === 'advanced' && selected && (
                 <div className="mt-4 rounded-2xl border border-white/15 bg-black/70 p-4 text-left text-xs text-neutral-300 space-y-1.5">
                   <div><strong>Version:</strong> {selected.version}</div>
                   <div><strong>Board:</strong> {selected.board}</div>
-                  <div><strong>Chip Family:</strong> {selected.chipFamily}</div>
+                  <div><strong>Chip Family:</strong> {effectiveChip}</div>
                   <div><strong>Flash Offset:</strong> 0x{selected.offset.toString(16)}</div>
                   {selected.sizeLabel && <div><strong>File Size:</strong> {selected.sizeLabel}</div>}
                   <div className="pt-1">
@@ -413,7 +458,7 @@ export default function Firmware() {
                 <div className="mt-7 flex justify-center">
                   {React.createElement(
                     'esp-web-install-button',
-                    { manifest: selected.manifestUrl },
+                    { manifest: effectiveManifestUrl },
                     <button
                       slot="activate"
                       type="button"

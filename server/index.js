@@ -327,22 +327,36 @@ app.get('/api/firmware/list', async (req, res) => {
   }
 });
 
+const VALID_CHIP_FAMILIES = ['ESP32-C3', 'ESP32-S3', 'ESP32', 'ESP32-S2', 'ESP32-C6'];
+const detectChipFamily = (name = '', requestedChip = '') => {
+  const reqChip = String(requestedChip || '').trim().toUpperCase();
+  if (VALID_CHIP_FAMILIES.includes(reqChip)) return reqChip;
+  const s = String(name || '').toLowerCase();
+  if (/esp32[-_]?s3|\bs3\b/.test(s)) return 'ESP32-S3';
+  if (/esp32[-_]?s2|\bs2\b/.test(s)) return 'ESP32-S2';
+  if (/esp32[-_]?c6|\bc6\b/.test(s)) return 'ESP32-C6';
+  if (/esp32[-_]?c3|\bc3\b/.test(s)) return 'ESP32-C3';
+  if (/esp32/.test(s)) return 'ESP32';
+  return 'ESP32-C3';
+};
+
 // ── GET /api/firmware/builtin/manifest.json (protected) ────────────────────
 app.get('/api/firmware/builtin/manifest.json', (req, res) => {
   if (!hasFirmwareAccess(req)) {
     return res.status(401).json({ error: 'Firmware password required' });
   }
   const token = req.query.fwToken || req.query.token || '';
+  const chipFamily = detectChipFamily('esp32c3', req.query.chip);
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
   const host = req.headers['x-forwarded-host'] || req.get('host');
   const baseUrl = `${proto}://${host}`;
   res.json({
-    name: 'Lightinmotion (ESP32-C3 Mini)',
+    name: `Lightinmotion (${chipFamily})`,
     version: '1.0.4-LIM',
     new_install_prompt_erase: true,
     builds: [
       {
-        chipFamily: 'ESP32-C3',
+        chipFamily,
         parts: [
           {
             path: `${baseUrl}/api/firmware/builtin/bin?fwToken=${encodeURIComponent(token)}`,
@@ -388,17 +402,18 @@ app.get('/api/firmware/manifest/:id.json', async (req, res) => {
     if (!fw) return res.status(404).json({ error: 'Firmware not found' });
 
     const token = req.query.fwToken || req.query.token || '';
+    const chipFamily = detectChipFamily(`${fw.name || ''} ${fw.originalName || ''}`, req.query.chip);
     const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
     const host = req.headers['x-forwarded-host'] || req.get('host');
     const baseUrl = `${proto}://${host}`;
 
     res.json({
-      name: `Lightinmotion (${fw.name || 'ESP32-C3 Mini'})`,
+      name: `Lightinmotion (${fw.name || chipFamily})`,
       version: fw.name || fw.originalName || '1.0.4-LIM',
       new_install_prompt_erase: true,
       builds: [
         {
-          chipFamily: 'ESP32-C3',
+          chipFamily,
           parts: [
             {
               path: `${baseUrl}/api/download/${encodeURIComponent(fw.id)}?fwToken=${encodeURIComponent(token)}`,
