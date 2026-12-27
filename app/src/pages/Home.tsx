@@ -291,13 +291,7 @@ export default function Home() {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewUploadProgress, setReviewUploadProgress] = useState(0);
   const [selectedReviewZoomImage, setSelectedReviewZoomImage] = useState<string | null>(null);
-  const [useSupabase, setUseSupabase] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('lim_use_supabase') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Track upload progress for review image
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
   // Animate the download count
@@ -366,7 +360,9 @@ export default function Home() {
       setCheckingSubscription(true);
     }
     try {
-      const res = await fetch(`${API_BASE}/api/subscription/check?email=${encodeURIComponent(emailToCheck.trim())}`);
+      const res = await fetch(`${API_BASE}/api/subscription/check?email=${encodeURIComponent(emailToCheck.trim())}`, {
+        credentials: 'include',
+      });
       if (res.ok) {
         const data = await res.json();
         setSubscriptionStatus(data.status);
@@ -417,23 +413,8 @@ export default function Home() {
     setLoadingReviews(false);
   };
 
-  const fetchStatus = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/status`);
-      if (res.ok) {
-        const data = await res.json();
-        const useSup = !!data.useSupabase;
-        setUseSupabase(useSup);
-        localStorage.setItem('lim_use_supabase', useSup.toString());
-      }
-    } catch (err) {
-      console.error('Failed to fetch status:', err);
-    }
-  };
-
   useEffect(() => {
     fetchReviews();
-    fetchStatus();
   }, []);
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -450,18 +431,19 @@ export default function Home() {
 
     try {
       if (reviewImage) {
-        if (useSupabase) {
-          const initRes = await fetch(`${API_BASE}/api/reviews/init`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              filename: reviewImage.name,
-              contentType: reviewImage.type,
-            }),
-          });
+        const initRes = await fetch(`${API_BASE}/api/reviews/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: reviewImage.name,
+            contentType: reviewImage.type,
+          }),
+        });
 
-          if (!initRes.ok) throw new Error('Failed to initialize review image upload');
-          const initData = await initRes.json();
+        if (!initRes.ok) throw new Error('Failed to initialize review image upload');
+        const initData = await initRes.json();
+
+        if (initData.useSupabase) {
           storagePath = initData.storagePath;
 
           const xhr = new XMLHttpRequest();
@@ -662,6 +644,7 @@ export default function Home() {
   };
 
   const handleLogoutSubscription = () => {
+    fetch(`${API_BASE}/api/subscription/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
     localStorage.removeItem('lim_user_email');
     localStorage.removeItem('lim_user_plan');
     setVerifiedEmail(null);
@@ -681,6 +664,7 @@ export default function Home() {
     try {
       const res = await fetch(`${API_BASE}/api/subscription/verify-code`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: productCodeEmail.trim().toLowerCase(),

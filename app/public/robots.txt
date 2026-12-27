@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin
+Disallow: /lim-control-8f3a
+Disallow: /firmware
+Disallow: /api/

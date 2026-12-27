@@ -8,18 +8,25 @@ const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3001;
+const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CONFIG
+// CONFIG (fail-closed: secrets must come from environment variables)
 // ─────────────────────────────────────────────────────────────────────────────
-const ADMIN_EMAIL     = process.env.ADMIN_EMAIL     || 'abhaykushwaha2549@gmail.com';
-const ADMIN_PASSWORD  = process.env.ADMIN_PASSWORD  || 'Ab#ay2549';
-const FIRMWARE_PASSWORD = process.env.FIRMWARE_PASSWORD || 'ABHAY96891';
-const FIRMWARE_SECRET   = process.env.FIRMWARE_SECRET   || crypto.createHmac('sha256', ADMIN_PASSWORD).update(FIRMWARE_PASSWORD).digest('hex');
-const SUPABASE_URL    = process.env.SUPABASE_URL    || '';
-const SUPABASE_KEY    = process.env.SUPABASE_SERVICE_KEY || '';
-const FRONTEND_URL    = process.env.FRONTEND_URL    || 'http://localhost:3000';
+const ADMIN_EMAIL       = (process.env.ADMIN_EMAIL || '').trim();
+const ADMIN_PASSWORD    = process.env.ADMIN_PASSWORD || '';
+const AUTH_SECRET       = (process.env.AUTH_SECRET || '').trim();
+const FIRMWARE_PASSWORD = (process.env.FIRMWARE_PASSWORD || '').trim();
+const FIRMWARE_SECRET   = (process.env.FIRMWARE_SECRET || AUTH_SECRET).trim();
+const SUPABASE_URL      = (process.env.SUPABASE_URL || '').trim().replace(/\/rest\/v1\/?$/, '');
+const SUPABASE_KEY      = (process.env.SUPABASE_SERVICE_KEY || '').trim();
+const FRONTEND_URL      = (process.env.FRONTEND_URL || 'http://localhost:3000').trim();
+const ACTIVE_PLAN_PRICE = 79;
+
+const ADMIN_COOKIE_NAME = 'lim_admin_session';
+const SUB_COOKIE_NAME   = 'lim_sub_session';
 
 // If both Supabase env vars are present → use cloud storage, otherwise local disk
 const USE_SUPABASE = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -108,44 +115,171 @@ if (!USE_SUPABASE) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MIDDLEWARE
+// MIDDLEWARE & SECURITY HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
+const ALLOWED_ORIGINS = [
+  FRONTEND_URL,
+  'https://lightinmotion-web.vercel.app',
+  'http://localhost:3000',
+  'http://localhost:5173',
+].filter(Boolean);
+
 app.use(cors({
-  origin: [FRONTEND_URL, 'https://lightinmotion-web.vercel.app', 'http://localhost:3000', 'http://localhost:5173'],
+  origin: (origin, cb) => {
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    return cb(new Error('Origin not allowed by CORS'));
+  },
   credentials: true,
 }));
-app.use(express.json());
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+app.use(express.json({ limit: '1mb' }));
 
 // Only serve static uploads folder in local dev
 if (!USE_SUPABASE) {
   app.use('/uploads', express.static(UPLOADS_DIR));
 }
 
+// ── Per-IP Sliding-Window Rate Limiter ───────────────────────────────────────
+const rateBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets.entries()) {
+    if (v.resetAt <= now) rateBuckets.delete(k);
+  }
+}, 5 * 60 * 1000).unref();
+
+const rateLimit = ({ windowMs = 15 * 60 * 1000, max = 20, keyPrefix = 'rl' } = {}) => (req, res, next) => {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const key = `${keyPrefix}:${ip}`;
+  const now = Date.now();
+  let bucket = rateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 0, resetAt: now + windowMs };
+    rateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  if (bucket.count > max) {
+    const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfter));
+    return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  }
+  return next();
+};
+
+// ── Cookie & Constant-Time Crypto Helpers ────────────────────────────────────
+const parseCookies = (req) => {
+  const header = req.headers.cookie;
+  const out = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      out[k] = v;
+    }
+  }
+  return out;
+};
+
+const constantTimeEqualStr = (a, b) => {
+  const ha = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hb = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(ha, hb);
+};
+
+const signToken = (payloadObj, secret) => {
+  if (!secret) return null;
+  const body = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+};
+
+const verifySignedToken = (token, secret) => {
+  if (!token || !secret || typeof token !== 'string') return null;
+  const dot = token.indexOf('.');
+  if (dot === -1) return null;
+  const body = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!body || !sig) return null;
+  const expected = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  try {
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const setSessionCookie = (res, name, token, maxAgeMs) => {
+  res.cookie(name, token, {
+    httpOnly: true,
+    secure: IS_PROD,
+    sameSite: IS_PROD ? 'none' : 'lax',
+    path: '/',
+    maxAge: maxAgeMs,
+  });
+};
+
+const clearSessionCookie = (res, name) => {
+  res.clearCookie(name, {
+    httpOnly: true,
+    secure: IS_PROD,
+    sameSite: IS_PROD ? 'none' : 'lax',
+    path: '/',
+  });
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // AUTH MIDDLEWARE
 // ─────────────────────────────────────────────────────────────────────────────
 const isAdminRequest = (req) => {
-  const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) return false;
-  const token = auth.slice(7);
-  try {
-    const credentials = Buffer.from(token, 'base64').toString('ascii');
-    const [email, password] = credentials.split(':');
-    if (email && email.toLowerCase() === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
-      return true;
-    }
-  } catch (err) {}
-  return token === ADMIN_PASSWORD;
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD || !AUTH_SECRET) return false;
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[ADMIN_COOKIE_NAME];
+  const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+  const token = cookieToken || bearer;
+  const payload = verifySignedToken(token, AUTH_SECRET);
+  return !!(payload && payload.role === 'admin' && constantTimeEqualStr(payload.email, ADMIN_EMAIL.toLowerCase()));
+};
+
+const getSubscriptionSession = (req) => {
+  if (!AUTH_SECRET) return null;
+  const cookies = parseCookies(req);
+  const payload = verifySignedToken(cookies[SUB_COOKIE_NAME], AUTH_SECRET);
+  if (!payload || payload.role !== 'subscriber') return null;
+  return payload;
+};
+
+const allowedTypesForPlan = (planPrice) => {
+  const p = Number(planPrice);
+  if (p === 79 || p === 49 || p === 30 || p >= 599 || p === 149) return ['android', 'iphone', 'tv', 'desktop', 'macbook'];
+  if (p >= 399 || p === 109) return ['android', 'iphone', 'desktop', 'macbook'];
+  if (p >= 99) return ['desktop', 'macbook'];
+  return [];
 };
 
 const createFirmwareToken = () => {
+  if (!FIRMWARE_SECRET) return null;
   const exp = Date.now() + 2 * 60 * 60 * 1000; // 2 hours
   const sig = crypto.createHmac('sha256', FIRMWARE_SECRET).update(String(exp)).digest('hex');
   return `${exp}.${sig}`;
 };
 
 const verifyFirmwareToken = (token) => {
-  if (!token || typeof token !== 'string') return false;
+  if (!token || !FIRMWARE_SECRET || typeof token !== 'string') return false;
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [expStr, sig] = parts;
@@ -258,28 +392,47 @@ function normaliseFile(row) {
 // ROUTES
 // ─────────────────────────────────────────────────────────────────────────────
 
-// POST /api/login
-app.post('/api/login', (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
-  if (email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
-    const token = Buffer.from(`${ADMIN_EMAIL}:${ADMIN_PASSWORD}`).toString('base64');
-    return res.json({ token, success: true });
+// ── Admin Auth (HMAC-SHA256 HttpOnly cookie, constant-time, rate-limited) ─────
+const adminAuthLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyPrefix: 'admin-auth' });
+
+app.post('/api/admin/auth', adminAuthLimiter, (req, res) => {
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD || !AUTH_SECRET) {
+    return res.status(503).json({ error: 'Admin authentication is not configured on the server' });
   }
-  return res.status(401).json({ error: 'Incorrect email or password' });
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+
+  const emailMatch = constantTimeEqualStr(String(email).trim().toLowerCase(), ADMIN_EMAIL.toLowerCase());
+  const passMatch  = constantTimeEqualStr(String(password), ADMIN_PASSWORD);
+  if (!emailMatch || !passMatch) {
+    return res.status(401).json({ error: 'Incorrect email or password' });
+  }
+
+  const maxAgeMs = 12 * 60 * 60 * 1000; // 12 hours
+  const token = signToken({ role: 'admin', email: ADMIN_EMAIL.toLowerCase(), iat: Date.now(), exp: Date.now() + maxAgeMs }, AUTH_SECRET);
+  setSessionCookie(res, ADMIN_COOKIE_NAME, token, maxAgeMs);
+  return res.json({ success: true });
 });
 
-// GET /api/auth/verify
-app.get('/api/auth/verify', requireAuth, (_, res) => res.json({ valid: true }));
+app.post('/api/admin/logout', (_, res) => {
+  clearSessionCookie(res, ADMIN_COOKIE_NAME);
+  return res.json({ success: true });
+});
+
+app.get('/api/admin/verify', requireAuth, (_, res) => res.json({ valid: true }));
 
 // ── GET /api/stats  (public) ─────────────────────────────────────────────────
 app.get('/api/stats', async (_, res) => {
   try {
     if (USE_SUPABASE) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('files')
         .select('downloads, device_type');
-      const rows = data || [];
+      if (error) {
+        console.error('Stats error:', error.message);
+        return res.status(500).json({ error: 'Failed to load stats' });
+      }
+      const rows = (data || []).filter(r => r.device_type !== 'firmware');
       return res.json({
         totalDownloads: rows.reduce((s, f) => s + (f.downloads || 0), 0),
         totalFiles:     rows.length,
@@ -287,20 +440,27 @@ app.get('/api/stats', async (_, res) => {
       });
     }
     const db = readDB();
+    const visible = (db.files || []).filter(f => f.deviceType !== 'firmware');
     res.json({
       totalDownloads: db.totalDownloads || 0,
-      totalFiles:     db.files.length,
-      platforms:      new Set(db.files.map(f => f.deviceType)).size,
+      totalFiles:     visible.length,
+      platforms:      new Set(visible.map(f => f.deviceType)).size,
     });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Stats exception:', e.message);
+    res.status(500).json({ error: 'Failed to load stats' });
   }
 });
 
-// ── POST /api/firmware/verify (public password check -> short-lived token) ──
-app.post('/api/firmware/verify', (req, res) => {
+// ── POST /api/firmware/verify (rate-limited, fail-closed, constant-time) ────
+const firmwareVerifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyPrefix: 'fw-verify' });
+
+app.post('/api/firmware/verify', firmwareVerifyLimiter, (req, res) => {
+  if (!FIRMWARE_PASSWORD || !FIRMWARE_SECRET) {
+    return res.status(503).json({ error: 'Firmware authentication is not configured on the server' });
+  }
   const { password } = req.body || {};
-  if (!password || String(password).trim() !== FIRMWARE_PASSWORD) {
+  if (!password || !constantTimeEqualStr(String(password).trim(), FIRMWARE_PASSWORD)) {
     return res.status(401).json({ error: 'Incorrect firmware password' });
   }
   return res.json({ success: true, token: createFirmwareToken(), expiresIn: 7200 });
@@ -428,23 +588,58 @@ app.get('/api/firmware/manifest/:id.json', async (req, res) => {
   }
 });
 
-// ── GET /api/files  (public — hides firmware unless admin) ───────────────────
-app.get('/api/files', async (req, res) => {
+// ── GET /api/admin/files  (protected — returns all files including firmware) ──
+app.get('/api/admin/files', requireAuth, async (req, res) => {
   try {
-    const includeFirmware = isAdminRequest(req);
     if (USE_SUPABASE) {
       const { data, error } = await supabase
         .from('files')
         .select('*')
         .order('uploaded_at', { ascending: false });
-      if (error) return res.status(500).json({ error: error.message });
-      const mapped = (data || []).map(normaliseFile);
-      return res.json(includeFirmware ? mapped : mapped.filter(f => f.deviceType !== 'firmware'));
+      if (error) {
+        console.error('Admin files error:', error.message);
+        return res.status(500).json({ error: 'Failed to load files' });
+      }
+      return res.json((data || []).map(normaliseFile));
     }
-    const allFiles = readDB().files || [];
-    res.json(includeFirmware ? allFiles : allFiles.filter(f => f.deviceType !== 'firmware'));
+    return res.json(readDB().files || []);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Admin files exception:', e.message);
+    res.status(500).json({ error: 'Failed to load files' });
+  }
+});
+
+// ── GET /api/files  (public — hides firmware & internal storage paths) ────────
+app.get('/api/files', async (req, res) => {
+  try {
+    const sanitisePublicFile = (f) => ({
+      id: f.id,
+      name: f.name,
+      originalName: f.originalName,
+      deviceType: f.deviceType,
+      size: f.size,
+      sizeFormatted: f.sizeFormatted,
+      uploadedAt: f.uploadedAt,
+      externalUrl: f.externalUrl || null,
+    });
+
+    if (USE_SUPABASE) {
+      const { data, error } = await supabase
+        .from('files')
+        .select('*')
+        .order('uploaded_at', { ascending: false });
+      if (error) {
+        console.error('Public files error:', error.message);
+        return res.status(500).json({ error: 'Failed to load files' });
+      }
+      const mapped = (data || []).map(normaliseFile).filter(f => f.deviceType !== 'firmware');
+      return res.json(mapped.map(sanitisePublicFile));
+    }
+    const allFiles = (readDB().files || []).filter(f => f.deviceType !== 'firmware');
+    res.json(allFiles.map(sanitisePublicFile));
+  } catch (e) {
+    console.error('Public files exception:', e.message);
+    res.status(500).json({ error: 'Failed to load files' });
   }
 });
 
@@ -635,7 +830,16 @@ app.post('/api/upload', requireAuth, (req, res, next) => {
   }
 });
 
-// ── GET /api/download/:id  (public) ──────────────────────────────────────────
+// ── GET /api/download/:id  (auth-enforced by device type) ────────────────────
+const canAccessDownload = (req, deviceType) => {
+  if (deviceType === 'trial') return true;
+  if (deviceType === 'firmware') return hasFirmwareAccess(req);
+  if (isAdminRequest(req)) return true;
+  const sub = getSubscriptionSession(req);
+  if (!sub) return false;
+  return allowedTypesForPlan(sub.plan).includes(deviceType);
+};
+
 app.get('/api/download/:id', async (req, res) => {
   try {
     if (USE_SUPABASE) {
@@ -646,8 +850,8 @@ app.get('/api/download/:id', async (req, res) => {
         .single();
       if (error || !file) return res.status(404).json({ error: 'File not found' });
 
-      if (file.device_type === 'firmware' && !hasFirmwareAccess(req)) {
-        return res.status(401).json({ error: 'Firmware password required' });
+      if (!canAccessDownload(req, file.device_type)) {
+        return res.status(401).json({ error: file.device_type === 'firmware' ? 'Firmware password required' : 'Active subscription required to download this app' });
       }
 
       // Increment download counter (non-blocking)
@@ -657,7 +861,7 @@ app.get('/api/download/:id', async (req, res) => {
         .then(() => {});
 
       if (!s3Client) {
-        return res.status(500).json({ error: 'Backblaze B2 Client is not initialized on the server.' });
+        return res.status(500).json({ error: 'Storage service unavailable' });
       }
 
       const { GetObjectCommand } = require('@aws-sdk/client-s3');
@@ -680,8 +884,8 @@ app.get('/api/download/:id', async (req, res) => {
     if (idx === -1) return res.status(404).json({ error: 'File not found' });
 
     const file     = db.files[idx];
-    if (file.deviceType === 'firmware' && !hasFirmwareAccess(req)) {
-      return res.status(401).json({ error: 'Firmware password required' });
+    if (!canAccessDownload(req, file.deviceType)) {
+      return res.status(401).json({ error: file.deviceType === 'firmware' ? 'Firmware password required' : 'Active subscription required to download this app' });
     }
     const filePath = path.join(UPLOADS_DIR, file.filename);
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File missing from disk' });
@@ -695,7 +899,8 @@ app.get('/api/download/:id', async (req, res) => {
     res.sendFile(filePath);
 
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Download error:', e.message);
+    res.status(500).json({ error: 'Failed to process download' });
   }
 });
 
@@ -748,8 +953,8 @@ app.delete('/api/files/:id', requireAuth, async (req, res) => {
 // SUBSCRIPTION & PLANS ROUTES
 // ─────────────────────────────────────────────────────────────────────────────
 
-// GET /api/status (public)
-app.get('/api/status', (_, res) => {
+// GET /api/status (protected — internal mode info)
+app.get('/api/status', requireAuth, (_, res) => {
   res.json({ useSupabase: USE_SUPABASE });
 });
 
@@ -877,20 +1082,45 @@ app.post('/api/admin/plans/qr/local', requireAuth, (req, res, next) => {
   res.json({ success: true, qrFilename: req.file.filename });
 });
 
-// GET /api/subscription/check (public)
-app.get('/api/subscription/check', async (req, res) => {
+const subCheckLimiter    = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, keyPrefix: 'sub-check' });
+const subCheckoutLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 15, keyPrefix: 'sub-checkout' });
+const codeVerifyLimiter  = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'code-verify' });
+
+const issueSubscriptionCookie = (res, email, planPrice) => {
+  if (!AUTH_SECRET) return;
+  const maxAgeMs = 7 * 24 * 60 * 60 * 1000; // 7 days
+  const token = signToken(
+    { role: 'subscriber', email: String(email).trim().toLowerCase(), plan: Number(planPrice), iat: Date.now(), exp: Date.now() + maxAgeMs },
+    AUTH_SECRET
+  );
+  setSessionCookie(res, SUB_COOKIE_NAME, token, maxAgeMs);
+};
+
+// POST /api/subscription/logout (public)
+app.post('/api/subscription/logout', (_, res) => {
+  clearSessionCookie(res, SUB_COOKIE_NAME);
+  return res.json({ success: true });
+});
+
+// GET /api/subscription/check (rate-limited, sets signed HttpOnly cookie when approved)
+app.get('/api/subscription/check', subCheckLimiter, async (req, res) => {
   const { email } = req.query;
   if (!email) return res.status(400).json({ error: 'Email query param is required' });
+  const cleanEmail = String(email).trim().toLowerCase();
   
   try {
     if (USE_SUPABASE) {
       const { data, error } = await supabase
         .from('subscriptions')
-        .select('*')
-        .eq('email', email.trim().toLowerCase());
+        .select('status, plan_price, created_at')
+        .eq('email', cleanEmail);
       
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) {
+        console.error('Subscription check error:', error.message);
+        return res.status(500).json({ error: 'Failed to check subscription status' });
+      }
       if (!data || data.length === 0) {
+        clearSessionCookie(res, SUB_COOKIE_NAME);
         return res.json({ status: 'none', plan: null });
       }
       
@@ -900,12 +1130,18 @@ app.get('/api/subscription/check', async (req, res) => {
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       });
       const sub = sorted[0];
+      if (sub.status === 'approved') {
+        issueSubscriptionCookie(res, cleanEmail, sub.plan_price);
+      } else {
+        clearSessionCookie(res, SUB_COOKIE_NAME);
+      }
       return res.json({ status: sub.status, plan: sub.plan_price });
     } else {
       const db = readDB();
       const subs = db.subscriptions || [];
-      const matches = subs.filter(s => s.email.trim().toLowerCase() === email.trim().toLowerCase());
+      const matches = subs.filter(s => s.email.trim().toLowerCase() === cleanEmail);
       if (matches.length === 0) {
+        clearSessionCookie(res, SUB_COOKIE_NAME);
         return res.json({ status: 'none', plan: null });
       }
       const sorted = matches.sort((a, b) => {
@@ -914,22 +1150,28 @@ app.get('/api/subscription/check', async (req, res) => {
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
       const sub = sorted[0];
+      if (sub.status === 'approved') {
+        issueSubscriptionCookie(res, cleanEmail, sub.planPrice);
+      } else {
+        clearSessionCookie(res, SUB_COOKIE_NAME);
+      }
       return res.json({ status: sub.status, plan: sub.planPrice });
     }
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Subscription check exception:', e.message);
+    res.status(500).json({ error: 'Failed to check subscription status' });
   }
 });
 
-// POST /api/subscription/init (public)
-app.post('/api/subscription/init', async (req, res) => {
+// POST /api/subscription/init (rate-limited)
+app.post('/api/subscription/init', subCheckoutLimiter, async (req, res) => {
   if (!USE_SUPABASE) {
     return res.json({ useSupabase: false });
   }
-  const { fileName } = req.body;
+  const { fileName } = req.body || {};
   if (!fileName) return res.status(400).json({ error: 'fileName is required' });
   
-  const ext = path.extname(fileName).toLowerCase();
+  const ext = path.extname(String(fileName)).toLowerCase();
   const allowed = ['.png', '.jpg', '.jpeg', '.webp'];
   if (!allowed.includes(ext)) {
     return res.status(400).json({ error: 'Only PNG, JPG, JPEG, WEBP allowed.' });
@@ -951,60 +1193,96 @@ app.post('/api/subscription/init', async (req, res) => {
       storagePath,
     });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Subscription init error:', e.message);
+    res.status(500).json({ error: 'Failed to initialize payment upload' });
   }
 });
 
-// POST /api/subscription/finalize (public)
-app.post('/api/subscription/finalize', async (req, res) => {
-  const { name, email, planPrice, storagePath } = req.body;
-  if (!name || !email || !planPrice || !storagePath) {
-    return res.status(400).json({ error: 'name, email, planPrice, storagePath are required' });
+// POST /api/subscription/finalize (rate-limited, server-enforced catalog pricing & pending status)
+app.post('/api/subscription/finalize', subCheckoutLimiter, async (req, res) => {
+  const { name, email, planPrice, storagePath, status, paymentStatus } = req.body || {};
+  if (!name || !email || !storagePath) {
+    return res.status(400).json({ error: 'name, email, and storagePath are required' });
   }
-  if (![79, 30, 99, 399, 599, 49, 109, 149].includes(Number(planPrice))) {
+  // Reject forged pricing or forged paid status
+  if (planPrice !== undefined && Number(planPrice) !== ACTIVE_PLAN_PRICE) {
     return res.status(400).json({ error: 'Invalid plan price' });
+  }
+  if (status || paymentStatus) {
+    return res.status(400).json({ error: 'Payment status cannot be set by client' });
+  }
+  const cleanPath = String(storagePath).trim();
+  if (!cleanPath.startsWith('screenshots/') || cleanPath.includes('..')) {
+    return res.status(400).json({ error: 'Invalid screenshot path' });
+  }
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanName = String(name).trim().slice(0, 100);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Valid email is required' });
   }
   
   try {
+    // Reject replayed screenshot path from another submission
+    const { data: replayRow } = await supabase
+      .from('subscriptions')
+      .select('email')
+      .eq('screenshot_path', cleanPath)
+      .maybeSingle();
+    if (replayRow && replayRow.email !== cleanEmail) {
+      return res.status(400).json({ error: 'Duplicate payment screenshot rejected' });
+    }
+
     const { data, error } = await supabase
       .from('subscriptions')
       .upsert({
         id: uuidv4(),
-        name,
-        email: email.trim().toLowerCase(),
-        plan_price: Number(planPrice),
-        screenshot_path: storagePath,
+        name: cleanName,
+        email: cleanEmail,
+        plan_price: ACTIVE_PLAN_PRICE,
+        screenshot_path: cleanPath,
         status: 'pending',
         created_at: new Date().toISOString(),
       }, { onConflict: 'email' })
-      .select()
+      .select('id, status, plan_price')
       .single();
       
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) {
+      console.error('Subscription finalize error:', error.message);
+      return res.status(500).json({ error: 'Failed to submit payment verification' });
+    }
     return res.json({ success: true, data });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Subscription finalize exception:', e.message);
+    res.status(500).json({ error: 'Failed to submit payment verification' });
   }
 });
 
-// POST /api/subscription/upload-local (public, local fallback)
-app.post('/api/subscription/upload-local', (req, res, next) => {
-  if (USE_SUPABASE) return res.status(400).json({ error: 'Local upload not supported in Supabase mode' });
+// POST /api/subscription/upload-local (rate-limited, local fallback, server-enforced pricing)
+app.post('/api/subscription/upload-local', subCheckoutLimiter, (req, res, next) => {
+  if (USE_SUPABASE) return res.status(400).json({ error: 'Local upload not supported in cloud mode' });
   uploadScreenshot.single('file')(req, res, next);
 }, (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file provided' });
-  const { name, email, planPrice } = req.body;
-  if (!name || !email || !planPrice) {
+  const { name, email, planPrice, status, paymentStatus } = req.body || {};
+  if (!name || !email) {
     if (req.file.path) fs.unlinkSync(req.file.path);
-    return res.status(400).json({ error: 'name, email, planPrice are required' });
+    return res.status(400).json({ error: 'name and email are required' });
+  }
+  if (planPrice !== undefined && Number(planPrice) !== ACTIVE_PLAN_PRICE) {
+    if (req.file.path) fs.unlinkSync(req.file.path);
+    return res.status(400).json({ error: 'Invalid plan price' });
+  }
+  if (status || paymentStatus) {
+    if (req.file.path) fs.unlinkSync(req.file.path);
+    return res.status(400).json({ error: 'Payment status cannot be set by client' });
   }
   
   const db = readDB();
   const sub = {
     id: uuidv4(),
-    name,
-    email: email.trim().toLowerCase(),
-    planPrice: Number(planPrice),
+    name: String(name).trim().slice(0, 100),
+    email: String(email).trim().toLowerCase(),
+    planPrice: ACTIVE_PLAN_PRICE,
     filename: req.file.filename,
     status: 'pending',
     createdAt: new Date().toISOString(),
@@ -1013,7 +1291,7 @@ app.post('/api/subscription/upload-local', (req, res, next) => {
   db.subscriptions = (db.subscriptions || []).filter(s => s.email !== sub.email);
   db.subscriptions.push(sub);
   writeDB(db);
-  res.json({ success: true, data: sub });
+  res.json({ success: true, data: { id: sub.id, status: sub.status, planPrice: sub.planPrice } });
 });
 
 // GET /api/admin/subscriptions (protected)
@@ -1260,13 +1538,16 @@ app.delete('/api/admin/product-codes/:id', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/subscription/verify-code (public)
-app.post('/api/subscription/verify-code', async (req, res) => {
-  const { email, code } = req.body;
+// POST /api/subscription/verify-code (rate-limited, sets signed HttpOnly cookie)
+app.post('/api/subscription/verify-code', codeVerifyLimiter, async (req, res) => {
+  const { email, code } = req.body || {};
   if (!email || !code) return res.status(400).json({ error: 'email and code are required' });
   
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanCode = code.trim().toUpperCase();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanCode = String(code).trim().toUpperCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Valid email is required' });
+  }
   
   try {
     if (USE_SUPABASE) {
@@ -1297,16 +1578,20 @@ app.post('/api/subscription/verify-code', async (req, res) => {
           id: uuidv4(),
           name: 'Product Owner',
           email: cleanEmail,
-          plan_price: 79,
+          plan_price: ACTIVE_PLAN_PRICE,
           screenshot_path: `product-code: ${cleanCode}`,
           status: 'approved',
           created_at: now,
           approved_at: now
         }, { onConflict: 'email' })
-        .select()
+        .select('id, status, plan_price')
         .single();
         
-      if (subErr) return res.status(500).json({ error: subErr.message });
+      if (subErr) {
+        console.error('Verify code error:', subErr.message);
+        return res.status(500).json({ error: 'Failed to verify product code' });
+      }
+      issueSubscriptionCookie(res, cleanEmail, ACTIVE_PLAN_PRICE);
       return res.json({ success: true, data: subData });
     } else {
       const db = readDB();
@@ -1325,7 +1610,7 @@ app.post('/api/subscription/verify-code', async (req, res) => {
         id: subIdx !== -1 ? db.subscriptions[subIdx].id : uuidv4(),
         name: 'Product Owner',
         email: cleanEmail,
-        planPrice: 79,
+        planPrice: ACTIVE_PLAN_PRICE,
         filename: 'product-code',
         screenshotUrl: 'product-code',
         status: 'approved',
@@ -1340,10 +1625,12 @@ app.post('/api/subscription/verify-code', async (req, res) => {
       }
       
       writeDB(db);
-      return res.json({ success: true, data: newSub });
+      issueSubscriptionCookie(res, cleanEmail, ACTIVE_PLAN_PRICE);
+      return res.json({ success: true, data: { id: newSub.id, status: newSub.status, planPrice: newSub.planPrice } });
     }
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Verify code exception:', e.message);
+    res.status(500).json({ error: 'Failed to verify product code' });
   }
 });
 
@@ -1351,16 +1638,21 @@ app.post('/api/subscription/verify-code', async (req, res) => {
 // REVIEWS
 // ─────────────────────────────────────────────────────────────────────────────
 
-// GET /api/reviews (public)
+const reviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'reviews' });
+
+// GET /api/reviews (public — strips customer email PII!)
 app.get('/api/reviews', async (req, res) => {
   try {
     if (USE_SUPABASE) {
       const { data, error } = await supabase
         .from('reviews')
-        .select('*')
+        .select('id, name, rating, content, image_path, created_at')
         .order('created_at', { ascending: false });
         
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) {
+        console.error('Reviews fetch error:', error.message);
+        return res.status(500).json({ error: 'Failed to load reviews' });
+      }
       
       const { GetObjectCommand } = require('@aws-sdk/client-s3');
       const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -1382,7 +1674,6 @@ app.get('/api/reviews', async (req, res) => {
         results.push({
           id: row.id,
           name: row.name,
-          email: row.email,
           rating: row.rating,
           content: row.content,
           imageUrl,
@@ -1399,7 +1690,6 @@ app.get('/api/reviews', async (req, res) => {
       const results = sorted.map(r => ({
         id: r.id,
         name: r.name,
-        email: r.email,
         rating: r.rating,
         content: r.content,
         imageUrl: r.filename ? `${baseUrl}/uploads/reviews/${r.filename}` : null,
@@ -1408,17 +1698,61 @@ app.get('/api/reviews', async (req, res) => {
       return res.json(results);
     }
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Reviews exception:', e.message);
+    res.status(500).json({ error: 'Failed to load reviews' });
   }
 });
 
-// POST /api/reviews/init (public)
-app.post('/api/reviews/init', async (req, res) => {
-  if (!USE_SUPABASE) return res.status(400).json({ error: 'B2 uploads not supported in local mode' });
-  const { filename, contentType } = req.body;
+// GET /api/admin/reviews (protected — includes email for admin moderation)
+app.get('/api/admin/reviews', requireAuth, async (req, res) => {
+  try {
+    if (USE_SUPABASE) {
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.error('Admin reviews error:', error.message);
+        return res.status(500).json({ error: 'Failed to load reviews' });
+      }
+      const { GetObjectCommand } = require('@aws-sdk/client-s3');
+      const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+      const results = [];
+      for (const row of (data || [])) {
+        let imageUrl = null;
+        if (row.image_path) {
+          try {
+            const command = new GetObjectCommand({ Bucket: B2_BUCKET_NAME, Key: row.image_path });
+            imageUrl = await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+          } catch {}
+        }
+        results.push({ id: row.id, name: row.name, email: row.email, rating: row.rating, content: row.content, imageUrl, createdAt: row.created_at });
+      }
+      return res.json(results);
+    }
+    const db = readDB();
+    const sorted = [...(db.reviews || [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    return res.json(sorted.map(r => ({
+      id: r.id, name: r.name, email: r.email, rating: r.rating, content: r.content,
+      imageUrl: r.filename ? `${baseUrl}/uploads/reviews/${r.filename}` : null, createdAt: r.createdAt
+    })));
+  } catch (e) {
+    console.error('Admin reviews exception:', e.message);
+    res.status(500).json({ error: 'Failed to load reviews' });
+  }
+});
+
+// POST /api/reviews/init (rate-limited)
+app.post('/api/reviews/init', reviewLimiter, async (req, res) => {
+  if (!USE_SUPABASE) return res.json({ useSupabase: false });
+  const { filename, contentType } = req.body || {};
   if (!filename || !contentType) return res.status(400).json({ error: 'filename and contentType are required' });
   
-  const ext = path.extname(filename).toLowerCase();
+  const ext = path.extname(String(filename)).toLowerCase();
+  if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+    return res.status(400).json({ error: 'Only PNG, JPG, JPEG, WEBP allowed.' });
+  }
   const fileKey = `reviews/${uuidv4()}${ext}`;
   
   try {
@@ -1432,17 +1766,23 @@ app.post('/api/reviews/init', async (req, res) => {
     });
     
     const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 900 });
-    return res.json({ uploadUrl, storagePath: fileKey });
+    return res.json({ useSupabase: true, uploadUrl, storagePath: fileKey });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-// POST /api/reviews/finalize (public)
-app.post('/api/reviews/finalize', async (req, res) => {
-  const { name, email, rating, content, storagePath } = req.body;
+// POST /api/reviews/finalize (rate-limited)
+app.post('/api/reviews/finalize', reviewLimiter, async (req, res) => {
+  const { name, email, rating, content, storagePath } = req.body || {};
   if (!name || !email || !content) {
     return res.status(400).json({ error: 'name, email, and content are required' });
+  }
+  if (storagePath) {
+    const cleanPath = String(storagePath).trim();
+    if (!cleanPath.startsWith('reviews/') || cleanPath.includes('..')) {
+      return res.status(400).json({ error: 'Invalid review image path' });
+    }
   }
   
   const cleanEmail = email.trim().toLowerCase();
@@ -1489,8 +1829,8 @@ app.post('/api/reviews/finalize', async (req, res) => {
   }
 });
 
-// POST /api/reviews/upload-local (public)
-app.post('/api/reviews/upload-local', (req, res, next) => {
+// POST /api/reviews/upload-local (rate-limited)
+app.post('/api/reviews/upload-local', reviewLimiter, (req, res, next) => {
   if (USE_SUPABASE) return res.status(400).json({ error: 'Local upload not supported in Supabase mode' });
   uploadReviewImage.single('file')(req, res, next);
 }, (req, res) => {
@@ -1557,10 +1897,10 @@ app.delete('/api/admin/reviews/:id', requireAuth, async (req, res) => {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HEALTH CHECK (used by keep-alive self-ping)
+// HEALTH CHECK (used by keep-alive self-ping — no internal uptime/host leaks)
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/api/health', (_, res) => {
-  res.json({ status: 'ok', uptime: process.uptime(), timestamp: new Date().toISOString() });
+  res.json({ status: 'ok' });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1569,7 +1909,7 @@ app.get('/api/health', (_, res) => {
 app.use((err, _, res, __) => {
   if (err.code === 'LIMIT_FILE_SIZE')
     return res.status(400).json({ error: 'File too large. Maximum is 500 MB.' });
-  res.status(400).json({ error: err.message || 'Something went wrong' });
+  res.status(400).json({ error: 'Bad request' });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1579,7 +1919,6 @@ app.listen(PORT, () => {
   console.log('');
   console.log('  🚀  Lightinmotion Server');
   console.log(`  📡  http://localhost:${PORT}`);
-  console.log(`  🔑  Password : ${ADMIN_PASSWORD}`);
   console.log(`  📦  Storage  : ${USE_SUPABASE ? '☁️  Supabase' : '💾  Local disk (dev mode)'}`);
   console.log('');
 

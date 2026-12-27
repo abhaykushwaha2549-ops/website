@@ -130,7 +130,7 @@ interface UploadedFile {
 // ─────────────────────────────────────────────
 // LOGIN SCREEN
 // ─────────────────────────────────────────────
-function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
+function LoginScreen({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -142,15 +142,15 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/api/login`, {
+      const res = await fetch(`${API_BASE}/api/admin/auth`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      if (res.ok && data.token) {
-        localStorage.setItem('admin_token', data.token);
-        onLogin(data.token);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        onLogin();
       } else {
         setError(data.error || 'Incorrect email or password');
       }
@@ -358,7 +358,7 @@ function DeviceTypeSelector({
 // ─────────────────────────────────────────────
 // MAIN ADMIN DASHBOARD
 // ─────────────────────────────────────────────
-function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => void }) {
+function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [dragActive, setDragActive] = useState(false);
@@ -394,8 +394,6 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
   const [reviews, setReviews] = useState<any[]>([]);
   const [loadingReviews, setLoadingReviews] = useState(false);
 
-  const authHeaders = { Authorization: `Bearer ${token}` };
-
   // iPhone Web App states
   const [iphoneUrlInput, setIphoneUrlInput] = useState('');
   const [iphoneDisplayName, setIphoneDisplayName] = useState('');
@@ -404,7 +402,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
   // ── Fetch files
   const fetchFiles = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/files`, { headers: authHeaders });
+      const res = await fetch(`${API_BASE}/api/admin/files`, { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setFiles(data);
@@ -434,9 +432,9 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/link/finalize`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...authHeaders,
         },
         body: JSON.stringify({
           deviceType: 'iphone',
@@ -463,7 +461,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     setLoadingSubs(true);
     try {
       const res = await fetch(`${API_BASE}/api/admin/subscriptions`, {
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         const data = await res.json();
@@ -497,7 +495,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     setLoadingCodes(true);
     try {
       const res = await fetch(`${API_BASE}/api/admin/product-codes`, {
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         const data = await res.json();
@@ -586,9 +584,9 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
       // Step 1: Initialize the upload (request signed URL or local fallback indicator)
       const initRes = await fetch(`${API_BASE}/api/upload/init`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({ fileName: file.name }),
       });
@@ -618,9 +616,9 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
             try {
               const finalizeRes = await fetch(`${API_BASE}/api/upload/finalize`, {
                 method: 'POST',
+                credentials: 'include',
                 headers: {
                   'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${token}`,
                 },
                 body: JSON.stringify({
                   deviceType: selectedDeviceType,
@@ -708,7 +706,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
         });
 
         xhr.open('POST', `${API_BASE}/api/upload`);
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.withCredentials = true;
         xhr.send(formData);
       }
     } catch (err: any) {
@@ -722,7 +720,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/files/${id}`, {
         method: 'DELETE',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         setFiles((prev) => prev.filter((f) => f.id !== id));
@@ -751,7 +749,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/admin/product-codes/generate`, {
         method: 'POST',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         showNotification('Product code generated successfully!');
@@ -770,7 +768,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/admin/product-codes/${id}`, {
         method: 'DELETE',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         showNotification('Product code revoked.');
@@ -787,7 +785,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
   const fetchReviews = async () => {
     setLoadingReviews(true);
     try {
-      const res = await fetch(`${API_BASE}/api/reviews`);
+      const res = await fetch(`${API_BASE}/api/admin/reviews`, { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setReviews(data);
@@ -805,7 +803,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/admin/reviews/${id}`, {
         method: 'DELETE',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         showNotification('Review deleted.');
@@ -826,7 +824,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/admin/subscriptions/approve/${id}`, {
         method: 'POST',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         showNotification('Subscription approved successfully!');
@@ -843,7 +841,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/admin/subscriptions/reject/${id}`, {
         method: 'POST',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         showNotification('Subscription rejected.');
@@ -861,7 +859,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const res = await fetch(`${API_BASE}/api/admin/subscriptions/${id}`, {
         method: 'DELETE',
-        headers: authHeaders,
+        credentials: 'include',
       });
       if (res.ok) {
         showNotification('Subscription record deleted.');
@@ -886,9 +884,9 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
     try {
       const initRes = await fetch(`${API_BASE}/api/admin/plans/qr/init`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...authHeaders,
         },
         body: JSON.stringify({ fileName: file.name }),
       });
@@ -914,9 +912,9 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
           if (xhr.status >= 200 && xhr.status < 300) {
             const finRes = await fetch(`${API_BASE}/api/admin/plans/qr/finalize`, {
               method: 'POST',
+              credentials: 'include',
               headers: {
                 'Content-Type': 'application/json',
-                ...authHeaders,
               },
               body: JSON.stringify({ price, storagePath: initData.storagePath }),
             });
@@ -945,7 +943,7 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `${API_BASE}/api/admin/plans/qr/local`);
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.withCredentials = true;
 
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {
@@ -1870,33 +1868,28 @@ function AdminDashboard({ token, onLogout }: { token: string; onLogout: () => vo
 // ROOT EXPORT — handles auth gating
 // ─────────────────────────────────────────────
 export default function Admin() {
-  const [token, setToken] = useState<string | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    const saved = localStorage.getItem('admin_token');
-    if (!saved) {
-      setChecking(false);
-      return;
-    }
-    // Verify the saved token is still valid
-    fetch(`${API_BASE}/api/auth/verify`, { headers: { Authorization: `Bearer ${saved}` } })
+    fetch(`${API_BASE}/api/admin/verify`, { credentials: 'include' })
       .then((r) => {
-        if (r.ok) setToken(saved);
-        else localStorage.removeItem('admin_token');
+        if (r.ok) setAuthenticated(true);
+        else setAuthenticated(false);
       })
       .catch(() => {
-        // Server unreachable — still let them try
-        setToken(saved);
+        setAuthenticated(false);
       })
       .finally(() => setChecking(false));
   }, []);
 
-  const handleLogin = (t: string) => setToken(t);
+  const handleLogin = () => setAuthenticated(true);
 
-  const handleLogout = () => {
-    localStorage.removeItem('admin_token');
-    setToken(null);
+  const handleLogout = async () => {
+    try {
+      await fetch(`${API_BASE}/api/admin/logout`, { method: 'POST', credentials: 'include' });
+    } catch {}
+    setAuthenticated(false);
   };
 
   if (checking) {
@@ -1907,7 +1900,7 @@ export default function Admin() {
     );
   }
 
-  if (!token) return <LoginScreen onLogin={handleLogin} />;
+  if (!authenticated) return <LoginScreen onLogin={handleLogin} />;
 
-  return <AdminDashboard token={token} onLogout={handleLogout} />;
+  return <AdminDashboard onLogout={handleLogout} />;
 }
