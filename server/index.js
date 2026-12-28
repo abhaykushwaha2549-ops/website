@@ -258,7 +258,8 @@ const isAdminRequest = (req) => {
 const getSubscriptionSession = (req) => {
   if (!AUTH_SECRET) return null;
   const cookies = parseCookies(req);
-  const payload = verifySignedToken(cookies[SUB_COOKIE_NAME], AUTH_SECRET);
+  const rawToken = cookies[SUB_COOKIE_NAME] || req.query.dlToken || req.headers['x-download-token'];
+  const payload = verifySignedToken(rawToken, AUTH_SECRET);
   if (!payload || payload.role !== 'subscriber') return null;
   return payload;
 };
@@ -1087,13 +1088,14 @@ const subCheckoutLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 15, keyPre
 const codeVerifyLimiter  = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'code-verify' });
 
 const issueSubscriptionCookie = (res, email, planPrice) => {
-  if (!AUTH_SECRET) return;
+  if (!AUTH_SECRET) return null;
   const maxAgeMs = 7 * 24 * 60 * 60 * 1000; // 7 days
   const token = signToken(
     { role: 'subscriber', email: String(email).trim().toLowerCase(), plan: Number(planPrice), iat: Date.now(), exp: Date.now() + maxAgeMs },
     AUTH_SECRET
   );
   setSessionCookie(res, SUB_COOKIE_NAME, token, maxAgeMs);
+  return token;
 };
 
 // POST /api/subscription/logout (public)
@@ -1130,12 +1132,13 @@ app.get('/api/subscription/check', subCheckLimiter, async (req, res) => {
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       });
       const sub = sorted[0];
+      let downloadToken = null;
       if (sub.status === 'approved') {
-        issueSubscriptionCookie(res, cleanEmail, sub.plan_price);
+        downloadToken = issueSubscriptionCookie(res, cleanEmail, sub.plan_price);
       } else {
         clearSessionCookie(res, SUB_COOKIE_NAME);
       }
-      return res.json({ status: sub.status, plan: sub.plan_price });
+      return res.json({ status: sub.status, plan: sub.plan_price, downloadToken });
     } else {
       const db = readDB();
       const subs = db.subscriptions || [];
@@ -1150,12 +1153,13 @@ app.get('/api/subscription/check', subCheckLimiter, async (req, res) => {
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
       const sub = sorted[0];
+      let downloadToken = null;
       if (sub.status === 'approved') {
-        issueSubscriptionCookie(res, cleanEmail, sub.planPrice);
+        downloadToken = issueSubscriptionCookie(res, cleanEmail, sub.planPrice);
       } else {
         clearSessionCookie(res, SUB_COOKIE_NAME);
       }
-      return res.json({ status: sub.status, plan: sub.planPrice });
+      return res.json({ status: sub.status, plan: sub.planPrice, downloadToken });
     }
   } catch (e) {
     console.error('Subscription check exception:', e.message);
@@ -1591,8 +1595,8 @@ app.post('/api/subscription/verify-code', codeVerifyLimiter, async (req, res) =>
         console.error('Verify code error:', subErr.message);
         return res.status(500).json({ error: 'Failed to verify product code' });
       }
-      issueSubscriptionCookie(res, cleanEmail, ACTIVE_PLAN_PRICE);
-      return res.json({ success: true, data: subData });
+      const downloadToken = issueSubscriptionCookie(res, cleanEmail, ACTIVE_PLAN_PRICE);
+      return res.json({ success: true, data: subData, downloadToken });
     } else {
       const db = readDB();
       db.productCodes = db.productCodes || [];
@@ -1625,8 +1629,8 @@ app.post('/api/subscription/verify-code', codeVerifyLimiter, async (req, res) =>
       }
       
       writeDB(db);
-      issueSubscriptionCookie(res, cleanEmail, ACTIVE_PLAN_PRICE);
-      return res.json({ success: true, data: { id: newSub.id, status: newSub.status, planPrice: newSub.planPrice } });
+      const downloadToken = issueSubscriptionCookie(res, cleanEmail, ACTIVE_PLAN_PRICE);
+      return res.json({ success: true, data: { id: newSub.id, status: newSub.status, planPrice: newSub.planPrice }, downloadToken });
     }
   } catch (e) {
     console.error('Verify code exception:', e.message);

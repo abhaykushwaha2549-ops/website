@@ -227,6 +227,7 @@ export default function Home() {
     }
   });
   const [checkingSubscription, setCheckingSubscription] = useState(false);
+  const [downloadToken, setDownloadToken] = useState<string | null>(null);
 
   // Checkout states
   const [checkoutPlan, setCheckoutPlan] = useState<number | null>(null);
@@ -368,10 +369,12 @@ export default function Home() {
         setSubscriptionStatus(data.status);
         if (data.status === 'approved') {
           setUserPlan(data.plan);
+          setDownloadToken(data.downloadToken || null);
           localStorage.setItem('lim_user_email', emailToCheck.trim());
           localStorage.setItem('lim_user_plan', data.plan.toString());
         } else {
           setUserPlan(null);
+          setDownloadToken(null);
           localStorage.removeItem('lim_user_plan');
           if (data.status === 'none') {
             if (showNotificationError) alert('No subscription found for this email.');
@@ -649,6 +652,7 @@ export default function Home() {
     localStorage.removeItem('lim_user_plan');
     setVerifiedEmail(null);
     setUserPlan(null);
+    setDownloadToken(null);
     setSubscriptionStatus('none');
     setCheckoutStep('plans');
     setCheckoutPlan(null);
@@ -673,11 +677,12 @@ export default function Home() {
       });
 
       if (res.ok) {
-        await res.json();
+        const data = await res.json();
         alert('Product Code Verified successfully! Unlocked all downloads.');
         setVerifiedEmail(productCodeEmail.trim().toLowerCase());
         setSubscriptionStatus('approved');
         setUserPlan(79);
+        setDownloadToken(data.downloadToken || null);
         localStorage.setItem('lim_user_email', productCodeEmail.trim().toLowerCase());
         localStorage.setItem('lim_user_plan', '79');
       } else {
@@ -732,7 +737,8 @@ export default function Home() {
     // Use programmatically clicked anchor to trigger download directly in current tab,
     // avoiding browser pop-up blocker blocking redirect chains
     const link = document.createElement('a');
-    link.href = `${API_BASE}/api/download/${file.id}`;
+    const tokenQuery = downloadToken ? `?dlToken=${encodeURIComponent(downloadToken)}` : '';
+    link.href = `${API_BASE}/api/download/${file.id}${tokenQuery}`;
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
